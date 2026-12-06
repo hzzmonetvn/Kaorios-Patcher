@@ -9,20 +9,17 @@ import com.kaorios.patcher.data.log.LogSink
 import com.kaorios.patcher.data.workspace.DexEditedStore
 import com.kaorios.patcher.data.workspace.Workspace
 import com.kaorios.patcher.domain.actions.ActionState
-import com.kaorios.patcher.domain.actions.DexDownloader
 import com.kaorios.patcher.R
-import com.kaorios.patcher.domain.actions.scripts.KaoriosToolbox2036Script
+import com.kaorios.patcher.domain.actions.Toolbox206Config
 import com.kaorios.patcher.domain.model.WorkMode
 import com.kaorios.patcher.util.FileIo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /**
@@ -30,11 +27,23 @@ import java.util.zip.ZipOutputStream
  *
  * 2 kind:
  * - `BuildKind.JAR`: luồng cũ — compile dex → pack jar → export ra SAF.
- * - `BuildKind.MODULE` (chỉ KAORIOS_PATCHER): sau khi build jar xong, tải module .zip từ GitHub
- *   release, replace `system/framework/framework.jar` + `system/framework/services.jar` bên trong
- *   module zip với file đã build, ghi lại zip có hậu tố thời gian, export ra SAF.
+ * - `BuildKind.MODULE` (chỉ KAORIOS_PATCHER): sau khi build jar xong, đóng module Magisk từ
+ *   template nhúng trong `assets/module-template` (module.prop mang version tag, jar mới nằm ở
+ *   `system/framework/`), rồi export ra SAF.
  */
 class BuildUseCase(private val ctx: Context) {
+
+    private companion object {
+        val MODULE_TEMPLATE_FILES = listOf(
+            "META-INF/com/google/android/update-binary",
+            "META-INF/com/google/android/updater-script",
+            "customize.sh",
+            "service.sh",
+            "action.sh",
+            "system.prop",
+            "system/etc/permissions/com.kousei.kaorios.xml"
+        )
+    }
 
     enum class BuildKind { JAR, MODULE }
 
@@ -98,13 +107,11 @@ class BuildUseCase(private val ctx: Context) {
             moduleTag = null
         } else {
             progress(ctx.getString(R.string.build_progress_resolve_module_tag))
-            val tag = ActionState.preferredModuleTag(workDir) // null = latest
-            LogSink.detail("Build", "module zip tag: ${tag ?: "(latest)"}")
+            val tag = ActionState.preferredModuleTag(workDir) ?: Toolbox206Config.DEFAULT_TAG
+            LogSink.detail("Build", "module zip version: $tag")
 
-            progress(ctx.getString(R.string.build_progress_download_module_zip))
-            val moduleZip = downloadModuleZip(tag, progress)
-            progress(ctx.getString(R.string.build_progress_replace_module_jars))
-            val outZip = rebuildModuleZip(outputsDir, moduleZip, producedJars, tag)
+            progress(ctx.getString(R.string.build_progress_write_module_zip))
+            val outZip = buildModuleZip(outputsDir, producedJars, tag)
             LogSink.detail("Build", "module zip · ${outZip.name} (${outZip.length()}B)")
             finalOutputs = listOf(outZip)
             moduleTag = tag
@@ -125,72 +132,42 @@ class BuildUseCase(private val ctx: Context) {
         Result(finalOutputs, compiled, kind, moduleTag)
     }
 
-    private suspend fun downloadModuleZip(tag: String?, progress: (String) -> Unit): File {
-        val cacheKey = "module_${tag ?: "latest"}"
-        return DexDownloader.downloadReleaseZip(
-            ctx = ctx,
-            repoOwner = KaoriosToolbox2036Script.REPO_OWNER,
-            repoName = KaoriosToolbox2036Script.REPO_NAME,
-            tag = tag,
-            cacheKey = cacheKey
-        ) { bytes, total ->
-            val pct = if (total > 0) "${bytes * 100 / total}%" else "${bytes / 1024}KB"
-            progress(ctx.getString(R.string.build_progress_download_module_pct_fmt, pct))
-        }
-    }
-
     /**
-     * Rebuild module zip: copy all entries, replace `system/framework/<name>.jar` với file build mới.
+     * Đóng module Magisk từ template nhúng trong `assets/module-template`; `module.prop`
+     * mang version của tag, `system/framework/<name>.jar` là các jar vừa build.
      */
-    private fun rebuildModuleZip(
-        outputsDir: File,
-        srcZip: File,
-        newJars: List<File>,
-        tag: String?
-    ): File {
-        val replaceMap = newJars.associateBy { "system/framework/${it.name}" }
+    private fun buildModuleZip(outputsDir: File, newJars: List<File>, tag: String): File {
         val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val outName = buildString {
-            append(srcZip.nameWithoutExtension.ifEmpty { "kaorios_module" })
-            if (!tag.isNullOrBlank()) append('_').append(tag.replace('/', '_'))
-            append('_').append(ts).append(".zip")
-        }
-        val outZip = File(outputsDir, outName)
-        val touched = mutableSetOf<String>()
-
-        ZipInputStream(FileInputStream(srcZip)).use { zin ->
-            ZipOutputStream(FileOutputStream(outZip)).use { zout ->
-                while (true) {
-                    val entry = zin.nextEntry ?: break
-                    val name = entry.name.replace('\\', '/')
-                    if (entry.isDirectory) {
-                        ZipStored.putStoredDirectory(zout, name)
-                        zin.closeEntry()
-                        continue
-                    }
-                    val override = replaceMap[name]
-                    if (override != null) {
-                        val t = if (entry.time != -1L) entry.time else override.lastModified()
-                        ZipStored.putStoredFile(zout, name, override, t)
-                        touched.add(name)
-                        LogSink.detail("Build", "zip replace · $name ← ${override.name} (${override.length()}B)")
-                    } else {
-                        val data = zin.readBytes()
-                        val t = if (entry.time != -1L) entry.time else System.currentTimeMillis()
-                        ZipStored.putStoredBytes(zout, name, data, t)
-                    }
-                    zin.closeEntry()
-                }
-                // Thêm bất kỳ jar new nào chưa có trong zip gốc (phòng hờ).
-                for ((name, file) in replaceMap) {
-                    if (name !in touched) {
-                        ZipStored.putStoredFile(zout, name, file)
-                        LogSink.w("Build", "zip inject · $name (${file.length()}B)")
-                    }
-                }
+        val outZip = File(outputsDir, "kaoriostoolbox_${tag.replace('/', '_')}_$ts.zip")
+        ZipOutputStream(FileOutputStream(outZip)).use { zout ->
+            for (name in MODULE_TEMPLATE_FILES) {
+                val bytes = ctx.assets.open("module-template/$name").use { it.readBytes() }
+                ZipStored.putStoredBytes(zout, name, bytes, System.currentTimeMillis())
+            }
+            ZipStored.putStoredBytes(zout, "module.prop", moduleProp(tag), System.currentTimeMillis())
+            for (jar in newJars) {
+                ZipStored.putStoredFile(zout, "system/framework/${jar.name}", jar)
             }
         }
         return outZip
+    }
+
+    private fun moduleProp(tag: String): ByteArray {
+        val version = Regex("^[vV]?\\d+(\\.\\d+){0,3}").find(tag.trim())?.value
+            ?.removePrefix("v")?.removePrefix("V") ?: tag.trim()
+        val parts = version.split('.').mapNotNull { it.toIntOrNull() }
+        val padded = (parts + List(4 - parts.size.coerceAtMost(4)) { 0 }).take(4)
+        val versionCode = if (padded.size == 4) {
+            padded[0] * 1000 + padded[1] * 100 + padded[2] * 10 + padded[3]
+        } else 0
+        return buildString {
+            appendLine("id=kaoriostoolbox")
+            appendLine("name=KaoriosToolbox")
+            appendLine("author=Kousei_VN")
+            appendLine("version=$version")
+            appendLine("versionCode=$versionCode")
+            appendLine("description=Kaorios Toolbox")
+        }.toByteArray(Charsets.UTF_8)
     }
 
     // ---------------- jar build (reused) ----------------

@@ -87,12 +87,13 @@
     <string name="browser_dex_mark_title">Đánh dấu dex để build</string>
     <string name="browser_dex_mark_body">Chọn các dex muốn build lại từ smali. Lưu file smali cũng tự động đánh dấu dex tương ứng.</string>
     <string name="browser_tag_dialog_title">Tag release KaoriosToolbox</string>
-    <string name="browser_tag_dialog_body">Nhập tag release trên GitHub (Wuang26/Kaorios-Toolbox).</string>
-    <string name="browser_tag_dialog_placeholder">Ví dụ V2.0.3</string>
+    <string name="browser_tag_dialog_body">Nhập tag release trên GitHub (hzzmonetvn/Kaorios-Toolbox).</string>
+    <string name="browser_tag_dialog_placeholder">Ví dụ v2.0.6.2</string>
     <string name="browser_tag_dialog_validating">Đang xác thực…</string>
     <string name="browser_tag_dialog_accept">Xác thực &amp; Chạy</string>
     <string name="browser_tag_dialog_hint_ok">Tag hợp lệ sẽ được lưu để Build module dùng lại.</string>
     <string name="browser_tag_dialog_empty">Tag không được rỗng</string>
+    <string name="browser_tag_too_old">Chỉ hỗ trợ KaoriosToolbox 2.0.6 trở lên.</string>
     <string name="picker_limit_dialog_title">Giới hạn Dex Redivision</string>
     <string name="picker_limit_dialog_body">Nhập số method/field tối đa mỗi dex. Classes sẽ được phân phối lại thành nhiều file dex.</string>
     <string name="picker_limit_dialog_hint">Khoảng cho phép: 20000 - 64000</string>
@@ -120,8 +121,8 @@
     <string name="browser_script_warn_title">⚠ Cảnh báo</string>
     <string name="browser_script_warn_continue_countdown_fmt">Tiếp tục (%1$ds)</string>
     <string name="browser_script_warn_continue">Tiếp tục</string>
-    <string name="browser_script_warn_update_kaorios_dex">Tính năng này CHỈ hoạt động khi framework đã được vá KaoriosToolbox 2.0.3 trở lên. Tất cả thư mục kaorios/kousei hiện có sẽ bị xóa và thay bằng phiên bản bạn chọn.</string>
-    <string name="browser_script_warn_disable_secure_flag">Tính năng buộc file framework và services đã được vá dex KaoriosToolbox 2.0.3 trở lên. Hook gọi KaoriosHook.isSecureFlag() chỉ có sau khi đã vá bản đó.</string>
+    <string name="browser_script_warn_update_kaorios_dex">Tính năng này CHỈ hoạt động khi framework đã được vá KaoriosToolbox 2.0.6 trở lên. Tất cả thư mục kaorios/kousei hiện có sẽ bị xóa và thay bằng phiên bản bạn chọn.</string>
+    <string name="browser_script_warn_disable_secure_flag">Tính năng buộc file framework và services đã được vá dex KaoriosToolbox 2.0.6 trở lên. Hook gọi KaoriosHook.isSecureFlag() chỉ có sau khi đã vá bản đó.</string>
 
     <string name="progress_starting">Bắt đầu…</string>
     <string name="progress_actions_done">Hoàn tất</string>
@@ -227,11 +228,9 @@
     <string name="label_latest">latest</string>
     <string name="build_progress_logical_fmt">Build %1$s</string>
     <string name="build_progress_pack_jar_fmt">Đóng gói %1$s.jar</string>
+    <string name="build_progress_write_module_zip">Đang tạo module zip…</string>
     <string name="build_progress_resolve_module_tag">Xác định tag module từ ActionState…</string>
-    <string name="build_progress_download_module_zip">Tải module .zip từ GitHub…</string>
-    <string name="build_progress_replace_module_jars">Thay framework.jar / services.jar trong module…</string>
     <string name="build_progress_export_storage">Export ra bộ nhớ người dùng</string>
-    <string name="build_progress_download_module_pct_fmt">Tải module zip: %1$s</string>
     <string name="build_progress_compile_dex_fmt">Compile %1$s (v%2$d)</string>
     <string name="build_progress_compile_merged">Compile classes (merged)</string>
     <string name="build_module_only_kaorios">Build module chỉ dùng được ở chế độ KaoriosPatcher.</string>

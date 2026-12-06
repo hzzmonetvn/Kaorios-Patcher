@@ -8,7 +8,7 @@ import com.kaorios.patcher.domain.actions.SmaliEngine
  * Script "Disable SecureFlag" — chèn hook `Landroid/security/kaorios/KaoriosHook;->isSecureFlag()Z`
  * vào 4 method bên services để cho phép screen capture trên các cửa sổ secure.
  *
- * Yêu cầu: framework + services đã được vá dex KaoriosToolbox 2.0.3+ (chứa class `KaoriosHook`).
+ * Yêu cầu: framework + services đã được vá dex KaoriosToolbox 2.0.6+ (chứa class `KaoriosHook`).
  *
  * - `DevicePolicyCacheImpl.isScreenCaptureAllowed`: trả về true khi isSecureFlag()=true.
  * - `WindowManagerService.captureDisplay`: sau check `notAllowCaptureDisplay()` (nếu có), override

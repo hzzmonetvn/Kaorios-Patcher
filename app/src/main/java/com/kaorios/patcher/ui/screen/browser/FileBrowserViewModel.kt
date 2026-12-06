@@ -12,11 +12,11 @@ import com.kaorios.patcher.domain.actions.ActionState
 import com.kaorios.patcher.domain.actions.ActionsRegistry
 import com.kaorios.patcher.domain.actions.DexDownloader
 import com.kaorios.patcher.domain.actions.PatchMode
-import com.kaorios.patcher.domain.actions.Toolbox2036Config
+import com.kaorios.patcher.domain.actions.Toolbox206Config
 import com.kaorios.patcher.domain.actions.UpdateKaoriosDexConfig
 import com.kaorios.patcher.domain.actions.scripts.DexRedivisionScript
 import com.kaorios.patcher.domain.actions.scripts.DisableSecureFlagScript
-import com.kaorios.patcher.domain.actions.scripts.KaoriosToolbox2036Script
+import com.kaorios.patcher.domain.actions.scripts.KaoriosToolbox206Script
 import com.kaorios.patcher.domain.actions.scripts.UpdateKaoriosDexScript
 import com.kaorios.patcher.domain.model.DexEditedEntry
 import com.kaorios.patcher.domain.model.WorkMode
@@ -610,9 +610,9 @@ class FileBrowserViewModel(app: Application) : AndroidViewModel(app) {
     data class TagInputUi(
         val selected: List<ActionsRegistry.Entry> = emptyList(),
         val patchMode: PatchMode = PatchMode.ORIGINAL,
-        val scriptId: String = ActionState.SCRIPT_ID_TOOLBOX_2036,
+        val scriptId: String = ActionState.SCRIPT_ID_TOOLBOX_206,
         val scriptName: String = "",
-        val tag: String = Toolbox2036Config.DEFAULT_TAG,
+        val tag: String = Toolbox206Config.DEFAULT_TAG,
         val validating: Boolean = false,
         val error: String? = null,
         val showing: Boolean = false
@@ -684,13 +684,13 @@ class FileBrowserViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         val tagOwner = selected.firstOrNull {
-            it.script.id == ActionState.SCRIPT_ID_TOOLBOX_2036 ||
+            it.script.id == ActionState.SCRIPT_ID_TOOLBOX_206 ||
                 it.script.id == ActionState.SCRIPT_ID_UPDATE_KAORIOS_DEX
         }
         if (tagOwner != null) {
             val (currentTag, defaultTag) = when (tagOwner.script.id) {
                 ActionState.SCRIPT_ID_UPDATE_KAORIOS_DEX -> UpdateKaoriosDexConfig.currentTag to UpdateKaoriosDexConfig.DEFAULT_TAG
-                else -> Toolbox2036Config.currentTag to Toolbox2036Config.DEFAULT_TAG
+                else -> Toolbox206Config.currentTag to Toolbox206Config.DEFAULT_TAG
             }
             _tagInput.value = TagInputUi(
                 selected = selected,
@@ -791,13 +791,19 @@ class FileBrowserViewModel(app: Application) : AndroidViewModel(app) {
             )
             return@launch
         }
+        if (!Toolbox206Config.isSupported(tag)) {
+            _tagInput.value = snap.copy(
+                error = getApplication<Application>().getString(R.string.browser_tag_too_old)
+            )
+            return@launch
+        }
         _tagInput.value = snap.copy(validating = true, error = null)
-        // Toolbox và UpdateKaoriosDex cùng repo — dùng REPO_* của 2036 làm chung.
+        // Toolbox và UpdateKaoriosDex cùng repo — dùng REPO_* của Toolbox 2.0.6 làm chung.
         val res = runCatching {
             withContext(Dispatchers.IO) {
                 DexDownloader.resolveReleaseAsset(
-                    KaoriosToolbox2036Script.REPO_OWNER,
-                    KaoriosToolbox2036Script.REPO_NAME,
+                    KaoriosToolbox206Script.REPO_OWNER,
+                    KaoriosToolbox206Script.REPO_NAME,
                     tag,
                     "dex"
                 )
@@ -807,7 +813,7 @@ class FileBrowserViewModel(app: Application) : AndroidViewModel(app) {
             LogSink.detail("Actions", "release tag OK · $tag → ${asset.name} (${asset.size}B) for ${snap.scriptId}")
             when (snap.scriptId) {
                 ActionState.SCRIPT_ID_UPDATE_KAORIOS_DEX -> UpdateKaoriosDexConfig.update(tag)
-                else -> Toolbox2036Config.update(tag)
+                else -> Toolbox206Config.update(tag)
             }
             val selected = snap.selected
             val patchMode = snap.patchMode

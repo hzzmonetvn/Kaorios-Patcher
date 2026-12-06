@@ -8,7 +8,7 @@ import com.kaorios.patcher.domain.actions.smali.ComputerEnginePatch
  * Script "Spoof Installed Source" — chèn hook vào `getInstallerPackageName` /
  * `getInstallSourceInfo` của `ComputerEngine` để trả về nguồn cài đặt giả.
  *
- * Tách khỏi `KaoriosToolbox2036Script` để chạy độc lập. Fail-closed nếu
+ * Tách khỏi `KaoriosToolbox206Script` để chạy độc lập. Fail-closed nếu
  * `ComputerEngine` không có cả hai installer API.
  */
 object SpoofInstalledSourceScript : ActionScript {

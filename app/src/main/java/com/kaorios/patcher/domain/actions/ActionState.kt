@@ -14,7 +14,7 @@ import java.io.File
  */
 object ActionState {
 
-    const val SCRIPT_ID_TOOLBOX_2036 = "kaoriostoolbox_203"
+    const val SCRIPT_ID_TOOLBOX_206 = "kaoriostoolbox_206"
     const val SCRIPT_ID_UPDATE_KAORIOS_DEX = "update_kaorios_dex"
 
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
@@ -52,10 +52,10 @@ object ActionState {
     fun getScriptTag(workDir: File, scriptId: String): String? =
         read(workDir).scripts[scriptId]?.tag
 
-    /** Priority: update > 2036 > null (latest). */
+    /** Priority: update > 206 > null (default tag). Tag cũ (< 2.0.6) bị bỏ qua. */
     fun preferredModuleTag(workDir: File): String? {
         val s = read(workDir)
-        return s.scripts[SCRIPT_ID_UPDATE_KAORIOS_DEX]?.tag
-            ?: s.scripts[SCRIPT_ID_TOOLBOX_2036]?.tag
+        return listOf(SCRIPT_ID_UPDATE_KAORIOS_DEX, SCRIPT_ID_TOOLBOX_206)
+            .firstNotNullOfOrNull { id -> s.scripts[id]?.tag?.takeIf(Toolbox206Config::isSupported) }
     }
 }

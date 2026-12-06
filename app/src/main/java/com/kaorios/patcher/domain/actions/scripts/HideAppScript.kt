@@ -7,7 +7,7 @@ import com.kaorios.patcher.domain.actions.smali.ComputerEnginePatch
 /**
  * Script "Hide App" — chỉ chèn hook vào `ComputerEngine.shouldFilterApplication`.
  *
- * Tách khỏi `KaoriosToolbox2036Script` để chạy độc lập. Idempotent: nếu
+ * Tách khỏi `KaoriosToolbox206Script` để chạy độc lập. Idempotent: nếu
  * `shouldFilterApplication` đã có hook, patcher trả `changed = false` thay vì lỗi.
  */
 object HideAppScript : ActionScript {

@@ -4,7 +4,7 @@ import com.kaorios.patcher.domain.actions.scripts.DexRedivisionScript
 import com.kaorios.patcher.domain.actions.scripts.DisableSecureFlagScript
 import com.kaorios.patcher.domain.actions.scripts.HideAppScript
 import com.kaorios.patcher.domain.actions.scripts.HideDevOptionsScript
-import com.kaorios.patcher.domain.actions.scripts.KaoriosToolbox2036Script
+import com.kaorios.patcher.domain.actions.scripts.KaoriosToolbox206Script
 import com.kaorios.patcher.domain.actions.scripts.RemoveBuildFlagScript
 import com.kaorios.patcher.domain.actions.scripts.RemoveHooksScript
 import com.kaorios.patcher.domain.actions.scripts.RemoveInvokeCustomScript
@@ -14,7 +14,7 @@ import com.kaorios.patcher.domain.actions.scripts.UpdateKaoriosDexScript
 /**
  * Danh sách script user có thể chọn, theo đúng thứ tự hiển thị và thực thi.
  *
- * Mutual exclusion: chỉ `UpdateKaoriosDexScript` và `KaoriosToolbox2036Script` cùng
+ * Mutual exclusion: chỉ `UpdateKaoriosDexScript` và `KaoriosToolbox206Script` cùng
  * import dex nên loại trừ nhau ở tầng UI.
  */
 object ActionsRegistry {
@@ -27,7 +27,7 @@ object ActionsRegistry {
     )
 
     val all: List<Entry> = listOf(
-        Entry(KaoriosToolbox2036Script, ScriptGroup.TOOLBOX, ScriptPriority.TOOLBOX),
+        Entry(KaoriosToolbox206Script, ScriptGroup.TOOLBOX, ScriptPriority.TOOLBOX),
         Entry(RemoveHooksScript, ScriptGroup.REMOVE, ScriptPriority.REMOVE_HOOKS),
         Entry(RemoveInvokeCustomScript, ScriptGroup.REMOVE, ScriptPriority.REMOVE_INVOKE_CUSTOM),
         Entry(RemoveBuildFlagScript, ScriptGroup.REMOVE, ScriptPriority.REMOVE_BUILD_FLAG),

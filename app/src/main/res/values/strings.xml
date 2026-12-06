@@ -92,12 +92,13 @@
     <string name="browser_dex_mark_title">Mark dex for build</string>
     <string name="browser_dex_mark_body">Tick dex files to rebuild from smali. Saving a smali file in the editor auto-marks the containing dex.</string>
     <string name="browser_tag_dialog_title">KaoriosToolbox release tag</string>
-    <string name="browser_tag_dialog_body">Enter the release tag on GitHub (Wuang26/Kaorios-Toolbox).</string>
-    <string name="browser_tag_dialog_placeholder">e.g. V2.0.3</string>
+    <string name="browser_tag_dialog_body">Enter the release tag on GitHub (hzzmonetvn/Kaorios-Toolbox).</string>
+    <string name="browser_tag_dialog_placeholder">e.g. v2.0.6.2</string>
     <string name="browser_tag_dialog_validating">Validating…</string>
     <string name="browser_tag_dialog_accept">Validate &amp; Run</string>
     <string name="browser_tag_dialog_hint_ok">A valid tag will be saved so Build module can reuse it.</string>
     <string name="browser_tag_dialog_empty">Tag must not be empty</string>
+    <string name="browser_tag_too_old">Only KaoriosToolbox 2.0.6 or newer is supported.</string>
     <string name="picker_limit_dialog_title">Dex Redivision Limit</string>
     <string name="picker_limit_dialog_body">Enter the maximum method/field count per dex. Classes will be redistributed into multiple dex files.</string>
     <string name="picker_limit_dialog_hint">Allowed range: 20000 - 64000</string>
@@ -125,8 +126,8 @@
     <string name="browser_script_warn_title">⚠ Warning</string>
     <string name="browser_script_warn_continue_countdown_fmt">Continue (%1$ds)</string>
     <string name="browser_script_warn_continue">Continue</string>
-    <string name="browser_script_warn_update_kaorios_dex">This feature only works with framework already patched with KaoriosToolbox 2.0.3 or newer. All existing kaorios/kousei folders will be removed and replaced with the version you choose.</string>
-    <string name="browser_script_warn_disable_secure_flag">This feature requires framework and services already patched with KaoriosToolbox dex 2.0.3 or newer. The hook calls KaoriosHook.isSecureFlag() which is only available after that patch.</string>
+    <string name="browser_script_warn_update_kaorios_dex">This feature only works with framework already patched with KaoriosToolbox 2.0.6 or newer. All existing kaorios/kousei folders will be removed and replaced with the version you choose.</string>
+    <string name="browser_script_warn_disable_secure_flag">This feature requires framework and services already patched with KaoriosToolbox dex 2.0.6 or newer. The hook calls KaoriosHook.isSecureFlag() which is only available after that patch.</string>
 
     <string name="progress_starting">Starting…</string>
     <string name="progress_actions_done">Finished</string>
@@ -232,11 +233,9 @@
     <string name="label_latest">latest</string>
     <string name="build_progress_logical_fmt">Building %1$s</string>
     <string name="build_progress_pack_jar_fmt">Packing %1$s.jar</string>
+    <string name="build_progress_write_module_zip">Creating module zip…</string>
     <string name="build_progress_resolve_module_tag">Resolving module tag from ActionState…</string>
-    <string name="build_progress_download_module_zip">Downloading module .zip from GitHub…</string>
-    <string name="build_progress_replace_module_jars">Replacing framework.jar / services.jar inside module…</string>
     <string name="build_progress_export_storage">Exporting to user storage</string>
-    <string name="build_progress_download_module_pct_fmt">Downloading module zip: %1$s</string>
     <string name="build_progress_compile_dex_fmt">Compiling %1$s (v%2$d)</string>
     <string name="build_progress_compile_merged">Compiling classes (merged)</string>
     <string name="build_module_only_kaorios">Module build is only available in KaoriosPatcher mode.</string>

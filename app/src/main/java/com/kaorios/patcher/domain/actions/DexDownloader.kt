@@ -91,19 +91,6 @@ object DexDownloader {
         return downloadAsset(ctx, asset.downloadUrl, cacheKey, "dex", progress)
     }
 
-    /** Resolve + download asset `.zip`. Nếu [tag] null → latest. */
-    suspend fun downloadReleaseZip(
-        ctx: Context,
-        repoOwner: String,
-        repoName: String,
-        tag: String?,
-        cacheKey: String,
-        progress: (bytes: Long, total: Long) -> Unit = { _, _ -> }
-    ): File {
-        val asset = resolveReleaseAsset(repoOwner, repoName, tag, "zip")
-        return downloadAsset(ctx, asset.downloadUrl, cacheKey, "zip", progress)
-    }
-
     /**
      * Download [url] về `<ctx.cacheDir>/downloads/<cacheKey>.<ext>`. Cache hit nếu file tồn tại & > 0 bytes.
      */

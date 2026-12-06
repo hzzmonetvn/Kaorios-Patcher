@@ -14,7 +14,7 @@ import com.kaorios.patcher.util.FileIo
 import java.io.File
 
 /**
- * Script "Update Kaorios Dex" — chỉ chạy được trên framework đã vá KaoriosToolbox 2.0.3+.
+ * Script "Update Kaorios Dex" — chỉ chạy được trên framework đã vá KaoriosToolbox 2.0.6+.
  *
  * Luồng:
  * 1. Quét tất cả `classesN/` của mọi root, xóa các thư mục có tên **khớp chính xác** `kaorios`
@@ -33,8 +33,8 @@ object UpdateKaoriosDexScript : ActionScript {
     override val workingDirName = "update_kaorios_dex"
 
     // Cùng repo với KaoriosToolbox.
-    const val REPO_OWNER = KaoriosToolbox2036Script.REPO_OWNER
-    const val REPO_NAME = KaoriosToolbox2036Script.REPO_NAME
+    const val REPO_OWNER = KaoriosToolbox206Script.REPO_OWNER
+    const val REPO_NAME = KaoriosToolbox206Script.REPO_NAME
 
     /** Tên thư mục cần xóa (exact, case-sensitive) trong tất cả classesN. */
     private val FORBIDDEN_FOLDER_NAMES = setOf("kaorios", "kousei")

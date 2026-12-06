@@ -13,7 +13,7 @@ import java.io.File
 interface ActionScript {
     val id: String
     val displayName: String
-    /** Tên thư mục snapshot dưới workDir (vd `kaoriostoolbox_2036`, `remove_hooks`). */
+    /** Tên thư mục snapshot dưới workDir (vd `kaoriostoolbox_206`, `remove_hooks`). */
     val workingDirName: String
     val operations: List<ScriptOp>
 

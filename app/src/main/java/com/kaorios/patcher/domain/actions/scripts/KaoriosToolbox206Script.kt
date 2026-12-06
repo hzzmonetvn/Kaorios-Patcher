@@ -8,7 +8,7 @@ import com.kaorios.patcher.domain.actions.DexDownloader
 import com.kaorios.patcher.domain.actions.PatchMode
 import com.kaorios.patcher.domain.actions.ScriptOp
 import com.kaorios.patcher.domain.actions.SmaliEngine
-import com.kaorios.patcher.domain.actions.Toolbox2036Config
+import com.kaorios.patcher.domain.actions.Toolbox206Config
 import com.kaorios.patcher.domain.actions.smali.PayloadAbiVerifier
 import com.kaorios.patcher.domain.actions.smali.TargetPatcher
 import com.kaorios.patcher.domain.actions.smali.TargetStatus
@@ -17,23 +17,23 @@ import com.kaorios.patcher.domain.usecase.ImportDexUseCase
 import java.io.File
 
 /**
- * KaoriosToolbox 2.0.3.6 — chèn các hook gọi sang `Landroid/security/kaorios/KaoriosHook;`.
+ * KaoriosToolbox 2.0.6.2 — chèn các hook gọi sang `Landroid/security/kaorios/KaoriosHook;`.
  *
- * Sau khi commit thành công, `afterCommit` sẽ download file dex KaoriosToolbox 2.0.3.6 từ GitHub
+ * Sau khi commit thành công, `afterCommit` sẽ download file dex KaoriosToolbox 2.0.6.2 từ GitHub
  * release và import vào framework_dex_decomp như 1 classesN mới.
  *
  * Để thay đổi version: cập nhật 3 hằng số dưới — tag + asset name phải khớp với release bạn upload.
  * URL format: https://github.com/<OWNER>/<REPO>/releases/download/<TAG>/<ASSET>
  */
-object KaoriosToolbox2036Script : ActionScript {
-    override val id = "kaoriostoolbox_203"
-    override val displayName = "KaoriosToolbox 2.0.3+"
-    override val workingDirName = "kaoriostoolbox_203"
+object KaoriosToolbox206Script : ActionScript {
+    override val id = "kaoriostoolbox_206"
+    override val displayName = "KaoriosToolbox 2.0.6+"
+    override val workingDirName = "kaoriostoolbox_206"
 
     // === Cấu hình GitHub release ===
     // Mỗi release chỉ upload 1 file .dex + 1 file .zip (tên tùy ý) — app dò theo extension.
-    // Tag dùng runtime từ Toolbox2036Config (user xác thực trước khi chạy), default "V2.0.3".
-    const val REPO_OWNER = "Wuang26"
+    // Tag dùng runtime từ Toolbox206Config (user xác thực trước khi chạy), default "v2.0.6.2".
+    const val REPO_OWNER = "hzzmonetvn"
     const val REPO_NAME = "Kaorios-Toolbox"
 
     override val operations: List<ScriptOp> = listOf(
@@ -73,7 +73,7 @@ object KaoriosToolbox2036Script : ActionScript {
     }
 
     /**
-     * Sau khi commit OK: tải dex KaoriosToolbox 2.0.3.6 từ GitHub release và import vào
+     * Sau khi commit OK: tải dex KaoriosToolbox 2.0.6.2 từ GitHub release và import vào
      * `framework_dex_decomp` như 1 classesN mới. Dex đã cache được dùng lại, không tải lại.
      */
     override suspend fun afterCommit(
@@ -87,7 +87,7 @@ object KaoriosToolbox2036Script : ActionScript {
             LogSink.w("Actions", "Toolbox dex: không có framework root — bỏ qua import")
             return
         }
-        val tag = Toolbox2036Config.currentTag
+        val tag = Toolbox206Config.currentTag
         val cacheKey = "kaoriostoolbox_${tag.replace('/', '_')}"
         progress("Tải dex Toolbox $tag từ GitHub…")
         LogSink.detail("Actions", "Toolbox dex · $REPO_OWNER/$REPO_NAME @$tag")
@@ -145,7 +145,7 @@ object KaoriosToolbox2036Script : ActionScript {
         }
 
         // Lưu tag vào ActionState — Build module sẽ dùng để chọn đúng module zip.
-        ActionState.setScriptTag(workDir, ActionState.SCRIPT_ID_TOOLBOX_2036, tag)
+        ActionState.setScriptTag(workDir, ActionState.SCRIPT_ID_TOOLBOX_206, tag)
         progress("Import Toolbox dex xong → $imported (tag $tag đã ghi nhận)")
     }
 

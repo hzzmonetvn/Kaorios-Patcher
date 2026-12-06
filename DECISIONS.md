@@ -29,3 +29,11 @@
 - Added `.github/workflows/build.yml` to build debug and release APKs on pushes, pull requests, and manual dispatch, then upload both APK outputs as workflow artifacts.
 - Kept release signing out of CI because the repository has no configured signing secret or signing configuration. The release artifact is therefore unsigned; no key material is added to the repository.
 - Kept the existing app version and broader patch scope unchanged. The request identified a concrete ABI incompatibility; expanding the patch surface without source fixtures or device validation would be speculative.
+
+## 2026-12-06
+
+- Retargeted the patcher to KaoriosToolbox 2.0.6+: `REPO_OWNER` moved from `Wuang26` to `hzzmonetvn`, and both `DEFAULT_TAG` values moved from `V2.0.6`/`V2.0.3` to `v2.0.6.2`, which is the tag that actually exists on `hzzmonetvn/Kaorios-Toolbox` and carries `classes.dex`.
+- Blocked old release tags at the tag dialog (`Toolbox206Config.isSupported`): versions below 2.0.6 are rejected before the GitHub lookup, and `ActionState.preferredModuleTag` ignores persisted tags below 2.0.6 so an old `action_state.json` cannot stamp an old version into a new module.
+- Renamed the toolbox script and its config to 2.0.6 (`KaoriosToolbox206Script`, `Toolbox206Config`, id `kaoriostoolbox_206`). The persisted script id changed too, so a module built after this change falls back to the default tag instead of reusing a 2.0.3/2.0.4 tag saved by an older install.
+- Bumped the app to `versionName 2.0.6.2` / `versionCode 2062` to match the release the patcher now targets.
+- Replaced the downloaded module template with one embedded in `assets/module-template` (Magisk `update-binary`, `updater-script`, `customize.sh`, `service.sh`, `action.sh`, `system.prop`, priv-app permission XML) plus a generated `module.prop`. Rejected keeping the V2.0.4 template download: the 2.0.6.2 release has no module template, and its only zip is the patcher script bundle, so the old "first .zip asset" lookup would have produced a module with no `system/framework` entries. Rejected embedding the 11.5 MB toolbox APK in the patcher: the module template's job here is the patched jars; the app ships as its own release APK.
