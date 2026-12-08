@@ -251,7 +251,32 @@ object SmaliEngine {
         require(method.body.count { it.trim() == "#Start KaoriosHook" } == 0) {
             "Duplicate KaoriosHook block in ${methodName(method)}"
         }
+        ensureEntryLocals(method, block)
         method.body.addAll(idx + 1, wrapHookBlock(block))
+    }
+
+    /**
+     * Bảo đảm method có đủ local cho block chèn ở entry. Setter một dòng kiểu
+     * `setSecureLocked(Z)V` có thể khai báo `.registers 2` (chỉ p0,p1) — chèn `v0` vào đó
+     * sẽ sinh smali không hợp lệ. Thêm local ở cuối không đổi nghĩa các `vN` đang có và
+     * `pN` vẫn ánh xạ theo số thanh ghi mới.
+     */
+    private fun ensureEntryLocals(method: MutableMethod, block: String) {
+        val needed = Regex("""\bv(\d+)\b""").findAll(block)
+            .mapNotNull { it.groupValues[1].toIntOrNull() }
+            .maxOrNull()?.plus(1) ?: return
+        val idx = method.body.indexOfFirst {
+            val t = it.trimStart()
+            t.startsWith(".registers ") || t.startsWith(".locals ")
+        }
+        if (idx < 0) return
+        val m = Regex("""^(\s*)\.(registers|locals)\s+(\d+)\s*$""").matchEntire(method.body[idx]) ?: return
+        val kind = m.groupValues[2]
+        val declared = m.groupValues[3].toInt()
+        val params = paramRegisterCount(method.header, methodSignature(method.header))
+        val locals = if (kind == "registers") declared - params else declared
+        if (locals >= needed) return
+        method.body[idx] = "${m.groupValues[1]}.$kind ${declared + (needed - locals)}"
     }
 
     /** Reject duplicate hooks before any new hook block is inserted. */
@@ -277,6 +302,7 @@ object SmaliEngine {
     fun insertAfterEndAnnotation(method: MutableMethod, block: String) {
         val idx = method.body.indexOfFirst { it.trim() == ".end annotation" }
         if (idx < 0) error("Không tìm thấy `.end annotation` trong method ${methodName(method)}")
+        ensureEntryLocals(method, block)
         method.body.addAll(idx + 1, wrapHookBlock(block))
     }
 
