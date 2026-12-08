@@ -47,6 +47,34 @@ object UpdateKaoriosDexScript : ActionScript {
         roots: List<File>,
         progress: (String) -> Unit
     ) {
+        // Tải dex mới TRƯỚC khi xoá payload cũ: mạng lỗi không được làm mất dex đang có.
+        val frameworkRoot = roots.firstOrNull { it.name.startsWith("framework") }
+            ?: error("Update Kaorios Dex cần framework root trong workspace")
+        val tag = UpdateKaoriosDexConfig.currentTag
+        val cacheKey = "kaoriostoolbox_${tag.replace('/', '_')}"
+        progress("Tải dex KaoriosToolbox $tag từ GitHub…")
+        LogSink.detail("UpdateKaoriosDex", "dex · $REPO_OWNER/$REPO_NAME @$tag")
+
+        val dexFile = try {
+            DexDownloader.downloadReleaseDex(
+                ctx = ctx,
+                repoOwner = REPO_OWNER,
+                repoName = REPO_NAME,
+                tag = tag,
+                cacheKey = cacheKey
+            ) { bytes, total ->
+                val pct = if (total > 0) "${(bytes * 100 / total)}%" else "${bytes / 1024}KB"
+                progress("Tải dex: $pct")
+            }
+        } catch (t: Throwable) {
+            LogSink.e("UpdateKaoriosDex", "download FAIL: ${t.message}", t)
+            throw IllegalStateException(
+                "Không tải được dex từ release '$tag' của $REPO_OWNER/$REPO_NAME. " +
+                    "Nguyên nhân: ${t.message}",
+                t
+            )
+        }
+
         // === Step 1: xóa folder kaorios/kousei ở mọi classesN ===
         progress("Xóa các thư mục kaorios/kousei cũ…")
         var totalDeleted = 0
@@ -79,37 +107,7 @@ object UpdateKaoriosDexScript : ActionScript {
             LogSink.detail("UpdateKaoriosDex", "pruned $pruned empty classesN dir(s)")
         }
 
-        // === Step 3: tải dex mới + import vào framework ===
-        val frameworkRoot = roots.firstOrNull { it.name.startsWith("framework") }
-        if (frameworkRoot == null) {
-            LogSink.w("UpdateKaoriosDex", "không có framework root — bỏ qua import")
-            return
-        }
-        val tag = UpdateKaoriosDexConfig.currentTag
-        val cacheKey = "kaoriostoolbox_${tag.replace('/', '_')}"
-        progress("Tải dex KaoriosToolbox $tag từ GitHub…")
-        LogSink.detail("UpdateKaoriosDex", "dex · $REPO_OWNER/$REPO_NAME @$tag")
-
-        val dexFile = try {
-            DexDownloader.downloadReleaseDex(
-                ctx = ctx,
-                repoOwner = REPO_OWNER,
-                repoName = REPO_NAME,
-                tag = tag,
-                cacheKey = cacheKey
-            ) { bytes, total ->
-                val pct = if (total > 0) "${(bytes * 100 / total)}%" else "${bytes / 1024}KB"
-                progress("Tải dex: $pct")
-            }
-        } catch (t: Throwable) {
-            LogSink.e("UpdateKaoriosDex", "download FAIL: ${t.message}", t)
-            throw IllegalStateException(
-                "Không tải được dex từ release '$tag' của $REPO_OWNER/$REPO_NAME. " +
-                    "Nguyên nhân: ${t.message}",
-                t
-            )
-        }
-
+        // === Step 3: import dex mới vào framework ===
         progress("Import dex vào ${frameworkRoot.name}…")
         val imported = ImportDexUseCase(ctx).invoke(frameworkRoot, dexFile, ownsFile = false)
         LogSink.detail("UpdateKaoriosDex", "import OK → $imported")

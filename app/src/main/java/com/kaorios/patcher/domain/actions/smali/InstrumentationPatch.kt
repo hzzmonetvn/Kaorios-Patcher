@@ -43,14 +43,17 @@ object InstrumentationPatch {
     }
 
     private fun patchMethod(text: String, methodName: String, defaultParam: String, update: Boolean): Pair<String, Boolean> {
-        val start = text.indexOf(methodName)
-        require(start != -1) { "$methodName anchor method not found in Instrumentation" }
+        // Neo theo dòng `.method`: signature trần cũng nằm trong call site, ví dụ
+        // newApplication(Class, Context) được gọi từ overload ClassLoader.
+        val anchor = Regex("(?m)^\\.method[^\\n]* " + Regex.escape(methodName) + "[ \\t]*$").find(text)
+            ?: error("$methodName anchor method not found in Instrumentation")
+        val start = anchor.range.first
         val end = text.indexOf(".end method", start)
         require(end != -1) { "unterminated $methodName method in Instrumentation" }
 
         val methodBody = text.substring(start, end)
-        val headerStart = text.lastIndexOf(".method", start)
-        val header = text.substring(if (headerStart < 0) 0 else headerStart, start)
+        val headerEnd = text.indexOf('\n', start)
+        val header = text.substring(start, if (headerEnd < 0) text.length else headerEnd)
 
         val param = if ("Class;" in methodName && STATIC_RE.containsMatchIn(header)) "p1" else defaultParam
 
@@ -135,9 +138,13 @@ object InstrumentationPatch {
             "Instrumentation: KaoriosHook initContext hook not found in either newApplication method"
         }
 
-        val classIndex = content.indexOf(METHOD_CLASS_CONTEXT)
-        val headerStart = content.lastIndexOf(".method", classIndex)
-        val classHeader = content.substring(if (headerStart < 0) 0 else headerStart, classIndex)
+        val classAnchor = Regex("(?m)^\\.method[^\\n]* " + Regex.escape(METHOD_CLASS_CONTEXT) + "[ \\t]*$")
+            .find(content) ?: error("$METHOD_CLASS_CONTEXT anchor method not found in Instrumentation")
+        val classHeaderEnd = content.indexOf('\n', classAnchor.range.first)
+        val classHeader = content.substring(
+            classAnchor.range.first,
+            if (classHeaderEnd < 0) content.length else classHeaderEnd
+        )
         val classContext = if (STATIC_RE.containsMatchIn(classHeader)) "p1" else "p2"
 
         for ((body, contextReg) in listOf(body1 to classContext, body2 to "p3")) {

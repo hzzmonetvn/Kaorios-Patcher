@@ -103,11 +103,11 @@ object DexDownloader {
     ): File = withContext(Dispatchers.IO) {
         val cacheDir = File(ctx.cacheDir, "downloads").apply { mkdirs() }
         val dest = File(cacheDir, "$cacheKey.$ext")
-        dest.delete()
         if (dest.exists() && dest.length() > 0L) {
             LogSink.detail(TAG, "download cache hit · ${dest.name} (${dest.length()}B)")
             return@withContext dest
         }
+        dest.delete()
         val tmp = File(cacheDir, "$cacheKey.$ext.part")
         tmp.delete()
 

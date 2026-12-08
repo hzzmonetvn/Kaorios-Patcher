@@ -46,6 +46,8 @@ object Baksmali {
         val workers = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
         val chunkSize = (total + workers - 1) / workers
         val done = AtomicInteger(0)
+        // Một class không dump được mà vẫn build tiếp sẽ làm dex thiếu class trong im lặng.
+        val failures = java.util.concurrent.ConcurrentLinkedQueue<String>()
 
         val reportStep = (total / 100).coerceAtLeast(25)
         val jobs = (0 until workers).map { w ->
@@ -56,6 +58,7 @@ object Baksmali {
                     try {
                         writeClass(classes[i], outRoot, options)
                     } catch (t: Throwable) {
+                        failures.add(classes[i].type)
                         LogSink.e("Baksmali", "Failed to dump ${classes[i].type}", t)
                     }
                     val c = done.incrementAndGet()
@@ -64,6 +67,9 @@ object Baksmali {
             }
         }
         jobs.awaitAll()
+        check(failures.isEmpty()) {
+            "Baksmali bỏ sót ${failures.size} class: ${failures.take(5).joinToString()}"
+        }
         total
     }
 

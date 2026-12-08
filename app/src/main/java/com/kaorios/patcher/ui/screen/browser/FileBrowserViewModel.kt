@@ -683,6 +683,11 @@ class FileBrowserViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
+        proceedToTagOrExecute(selected, patchMode)
+    }
+
+    /** Sau bước limit (nếu có) vẫn phải hỏi tag trước khi chạy. */
+    private fun proceedToTagOrExecute(selected: List<ActionsRegistry.Entry>, patchMode: PatchMode) {
         val tagOwner = selected.firstOrNull {
             it.script.id == ActionState.SCRIPT_ID_TOOLBOX_206 ||
                 it.script.id == ActionState.SCRIPT_ID_UPDATE_KAORIOS_DEX
@@ -769,7 +774,7 @@ class FileBrowserViewModel(app: Application) : AndroidViewModel(app) {
         val workDir = _state.value.workDir ?: return
         DexRedivisionScript.saveRedivisionLimit(workDir, limitInt)
         _limitInput.value = LimitInputUi()
-        executeActions(snap.selected, snap.patchMode)
+        proceedToTagOrExecute(snap.selected, snap.patchMode)
     }
 
     fun updatePendingTag(tag: String) {

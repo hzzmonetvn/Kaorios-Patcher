@@ -19,11 +19,12 @@ object JarArchiver {
         var count = 0
         ZipFile(src).use { zip ->
             val entries = zip.entries()
+            val rootPath = outDir.canonicalFile.toPath()
             while (entries.hasMoreElements()) {
                 val e = entries.nextElement()
                 val normalized = e.name.replace('\\', '/')
                 val dest = File(outDir, normalized)
-                if (!dest.canonicalPath.startsWith(outDir.canonicalPath)) {
+                if (!dest.canonicalFile.toPath().startsWith(rootPath)) {
                     LogSink.w("JarArchiver", "Skipped zip-slip entry: $normalized")
                     continue
                 }

@@ -24,9 +24,12 @@ object KeystorePatch {
     // ==================================================================
 
     fun patchGenerator(content: String, update: Boolean = false): Pair<String, Boolean> {
-        val start = content.indexOf("generateKeyPair()Ljava/security/KeyPair;").also {
-            require(it != -1) { "generateKeyPair() anchor method not found in KeyPairGeneratorSpi" }
-        }
+        // Neo theo dòng `.method`, không theo signature trần: signature cũng xuất hiện
+        // trong call site và có thể đứng trước định nghĩa trong file.
+        val anchor = Regex(
+            "(?m)^\\.method[^\\n]* " + Regex.escape("generateKeyPair()Ljava/security/KeyPair;") + "[ \\t]*$"
+        ).find(content) ?: error("generateKeyPair() anchor method not found in KeyPairGeneratorSpi")
+        val start = anchor.range.first
         val end = content.indexOf(".end method", start).also {
             require(it != -1) { "unterminated generateKeyPair method in KeyPairGeneratorSpi" }
         }
