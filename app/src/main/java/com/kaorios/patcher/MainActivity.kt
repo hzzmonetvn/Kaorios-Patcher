@@ -91,6 +91,7 @@ private fun AppRoot() {
                     workDir = workDir,
                     filePath = filePath,
                     onBack = { nav.popBackStack() },
+                    onOpenReference = { nav.navigate(Routes.editor(workDir, it)) },
                     onOpenJavaView = { nav.navigate(Routes.javaView(it)) },
                     onOpenSettings = { nav.navigate(Routes.SETTINGS) }
                 )

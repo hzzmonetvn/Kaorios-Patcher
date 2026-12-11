@@ -49,3 +49,10 @@
 
 **Rejected.** Rewriting `DexRedivision.parseSmali`'s `#` stripping: it is a 1:1 port of the template counter and only affects bin-packing heuristics, not output correctness. Adding per-file atomic rename to the `ActionRunner` commit: the preflight byte comparison already prevents overwriting externally changed files, and a mid-commit IO failure is not reachable without a full disk.
 - Made entry hook insertion reserve the locals it writes. Blocks such as `setSecureLocked(Z)V` use `v0`, but a one-line setter can declare `.registers 2` (params only), so the generated smali referenced a register that does not exist and the script failed. `insertAfterRegisters` / `insertAfterEndAnnotation` now raise `.registers`/`.locals` to cover the highest `vN` in the block. Adding locals at the end keeps existing `vN` meanings and `pN` aliases resolve against the new count.
+
+## 2026-12-11 — Editor and document safety
+
+- Save to a temporary sibling, check the original text, mark the dex dirty, then atomically replace the document. Rejected direct writes because a failed write can truncate the original. If the replacement fails after marking the dex, rebuild may be requested unnecessarily, but a completed edit cannot be left unmarked.
+- Keep newer input when a save completes. Save-and-exit and the existing auto-save preference wait for success before closing the editor; load failures leave the editor read-only rather than showing an editable empty file.
+- Open a resolved reference in a separate editor destination, keeping the current draft on the back stack. Rejected loading the target into the current editor because that discards the draft.
+- Export via the document provider without deleting a same-named file. Use a numbered suffix when a name is taken, and clean up the new document if its write fails. Rejected in-place replacement because the Storage Access Framework does not guarantee atomic writes or renames across providers.

@@ -12,19 +12,32 @@ object SafUtils {
     fun exportFilesToTree(ctx: Context, treeUri: Uri, files: List<File>) {
         val root = DocumentFile.fromTreeUri(ctx, treeUri)
             ?: error("Cannot open tree uri $treeUri")
+        val existing = root.listFiles().toMutableList()
         files.forEach { src ->
-            val existing = root.findFile(src.name)
-            existing?.delete()
-            val mime = mimeFor(src.name)
-            // SAF createFile sẽ tự append extension nếu mime không khớp → dùng mime đúng theo ext,
-            // fallback octet-stream (provider KHÔNG append ext cho mime này).
-            val doc = root.createFile(mime, src.name)
-                ?: root.createFile("application/octet-stream", src.name)
-                ?: error("Cannot create file ${src.name} in $treeUri")
-            ctx.contentResolver.openOutputStream(doc.uri)?.use { out ->
-                src.inputStream().use { ins -> FileIo.copy(ins, out) }
-            } ?: error("Cannot open OutputStream for ${doc.uri}")
-            LogSink.i("Saf", "Exported ${src.name} (mime=$mime) -> ${doc.uri}")
+            val names = existing.mapNotNull { it.name }.toSet()
+            val name = generateSequence(0) { it + 1 }.map { index ->
+                if (index == 0) src.name else {
+                    val extension = src.extension
+                    "${src.nameWithoutExtension} ($index)" + if (extension.isEmpty()) "" else ".$extension"
+                }
+            }.first { it !in names }
+            val mime = mimeFor(name)
+            src.inputStream().use { ins ->
+                val doc = root.createFile(mime, name)
+                    ?: root.createFile("application/octet-stream", name)
+                    ?: error("Cannot create file $name in $treeUri")
+                check(existing.none { it.uri == doc.uri }) { "Provider did not create a new document for $name" }
+                try {
+                    ctx.contentResolver.openOutputStream(doc.uri)?.use { out ->
+                        FileIo.copy(ins, out)
+                    } ?: error("Cannot open OutputStream for ${doc.uri}")
+                } catch (error: Exception) {
+                    runCatching { doc.delete() }
+                    throw error
+                }
+                existing.add(doc)
+                LogSink.i("Saf", "Exported ${src.name} as ${doc.name ?: name} -> ${doc.uri}")
+            }
         }
     }
 

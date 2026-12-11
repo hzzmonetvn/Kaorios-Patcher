@@ -176,6 +176,7 @@
     <string name="editor_reference_not_found">Không nhận diện được invoke/field reference ở dòng này.</string>
     <string name="editor_reference_resolved_fmt">Tìm thấy file: %1$s</string>
     <string name="editor_reference_unresolved">Không tìm thấy class đích trong workspace.</string>
+    <string name="editor_reference_open">Mở tệp</string>
     <string name="editor_copy_dialog_title">Copy</string>
     <string name="editor_copy_filename_label">Tên file</string>
     <string name="editor_copy_descriptor_label">Đường dẫn (smali descriptor)</string>
@@ -185,6 +186,8 @@
     <string name="editor_class_sibling_primary">primary (bắt buộc)</string>
     <string name="editor_class_sibling_confirm_fmt">Dịch (%1$d)</string>
     <string name="editor_saved_info_fmt">Đã lưu %1$s</string>
+    <string name="editor_open_failed_fmt">Không thể mở %1$s.</string>
+    <string name="editor_save_failed_fmt">Không thể lưu %1$s. Bản chỉnh sửa vẫn còn trong trình soạn thảo.</string>
 
     <!-- Java view -->
     <string name="java_view_subtitle_translating">Đang dịch…</string>

@@ -181,6 +181,7 @@
     <string name="editor_reference_not_found">No invoke/field reference detected at this line.</string>
     <string name="editor_reference_resolved_fmt">Found file: %1$s</string>
     <string name="editor_reference_unresolved">Target class not found in workspace.</string>
+    <string name="editor_reference_open">Open file</string>
     <string name="editor_copy_dialog_title">Copy</string>
     <string name="editor_copy_filename_label">File name</string>
     <string name="editor_copy_descriptor_label">Path (smali descriptor)</string>
@@ -190,6 +191,8 @@
     <string name="editor_class_sibling_primary">primary (required)</string>
     <string name="editor_class_sibling_confirm_fmt">Translate (%1$d)</string>
     <string name="editor_saved_info_fmt">Saved %1$s</string>
+    <string name="editor_open_failed_fmt">Could not open %1$s.</string>
+    <string name="editor_save_failed_fmt">Could not save %1$s. Your edits are still in the editor.</string>
 
     <!-- ================= Java view ================= -->
     <string name="java_view_subtitle_translating">Translating…</string>

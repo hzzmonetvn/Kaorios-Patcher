@@ -59,6 +59,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.kaorios.patcher.R
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -95,6 +97,7 @@ fun SmaliEditorScreen(
     workDir: String,
     filePath: String,
     onBack: () -> Unit,
+    onOpenReference: (String) -> Unit,
     onOpenJavaView: (String) -> Unit,
     onOpenSettings: () -> Unit,
     vm: SmaliEditorViewModel = viewModel()
@@ -115,14 +118,26 @@ fun SmaliEditorScreen(
     var showCopyDialog by remember { mutableStateOf(false) }
     var showJavaViewPicker by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
+    val coroutineScope = rememberCoroutineScope()
 
-    val requestClose = {
-        if (state.dirty) showDirtyConfirm = true else onBack()
+    val saveAndClose: () -> Unit = {
+        coroutineScope.launch {
+            if (vm.save().await()) onBack()
+        }
+    }
+    val requestClose: () -> Unit = {
+        val current = vm.state.value
+        when {
+            current.saving -> Unit
+            !current.dirty -> onBack()
+            current.prefs.autoSave -> saveAndClose()
+            else -> showDirtyConfirm = true
+        }
     }
 
     BackHandler(enabled = true) { requestClose() }
 
-    LaunchedEffect(filePath) { vm.load(workDir, filePath) }
+    LaunchedEffect(workDir, filePath) { vm.load(workDir, filePath) }
 
     LaunchedEffect(state.info) {
         state.info?.let {
@@ -173,13 +188,13 @@ fun SmaliEditorScreen(
                             else MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    IconButton(onClick = { vm.save() }) {
+                    IconButton(enabled = state.loaded && state.dirty && !state.saving, onClick = { vm.save() }) {
                         BadgedBox(badge = { if (state.dirty) Badge() }) {
                             Icon(Icons.Filled.Save, contentDescription = "Save")
                         }
                     }
                     Box {
-                        IconButton(onClick = { showActions = true }) {
+                        IconButton(enabled = state.loaded && !state.saving, onClick = { showActions = true }) {
                             Icon(Icons.Filled.MoreVert, contentDescription = "More")
                         }
                         DropdownMenu(
@@ -245,6 +260,7 @@ fun SmaliEditorScreen(
                     .fillMaxWidth(),
                 state = editorState,
                 text = state.content,
+                readOnly = !state.loaded,
                 prefs = state.prefs,
                 onTextChanged = vm::onContentChanged
             )
@@ -340,6 +356,7 @@ fun SmaliEditorScreen(
             onDismiss = { referenceDialog = null },
             onOpen = { path ->
                 referenceDialog = null
+                if (path != state.filePath) onOpenReference(path)
             }
         )
     }
@@ -352,8 +369,7 @@ fun SmaliEditorScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showDirtyConfirm = false
-                    vm.save()
-                    onBack()
+                    saveAndClose()
                 }) { Text(stringResource(R.string.editor_dirty_save_exit)) }
             },
             dismissButton = {
@@ -455,6 +471,13 @@ private fun ReferenceDialog(
             }
         },
         confirmButton = {
+            if (ref.resolvedPath != null) {
+                TextButton(onClick = { onOpen(ref.resolvedPath) }) {
+                    Text(stringResource(R.string.editor_reference_open))
+                }
+            }
+        },
+        dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
         }
     )

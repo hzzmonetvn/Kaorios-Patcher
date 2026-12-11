@@ -8,7 +8,10 @@ import com.kaorios.patcher.data.log.LogSink
 import com.kaorios.patcher.data.settings.EditorPrefs
 import com.kaorios.patcher.data.workspace.DexEditedStore
 import com.kaorios.patcher.editor.SmaliParse
+import com.kaorios.patcher.editor.saveSmaliDocument
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,6 +32,7 @@ class SmaliEditorViewModel(app: Application) : AndroidViewModel(app) {
         val content: String = "",
         val originalContent: String = "",
         val dirty: Boolean = false,
+        val saving: Boolean = false,
         val info: String? = null,
         val prefs: EditorPrefs.Snapshot = EditorPrefs.Snapshot(),
         val methods: List<SmaliParse.MethodEntry> = emptyList(),
@@ -46,37 +50,42 @@ class SmaliEditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun load(workDirPath: String, filePath: String) = viewModelScope.launch {
+    suspend fun load(workDirPath: String, filePath: String) {
+        // The same destination is composed again after returning from settings or a reference.
+        if (_state.value.loaded && _state.value.filePath == filePath) return
         val file = File(filePath)
-        val text = withContext(Dispatchers.IO) {
-            runCatching { file.readText() }.getOrElse {
-                LogSink.e("Editor", "Cannot read ${file.absolutePath}", it)
-                ""
+        val document = try {
+            withContext(Dispatchers.IO) {
+                val text = file.readText()
+                val (root, dexDir) = resolveDexContext(File(workDirPath), file)
+                UiState(
+                    filePath = filePath,
+                    fileName = file.name,
+                    workDir = workDirPath,
+                    rootDecompDir = root?.absolutePath,
+                    dexDirName = dexDir,
+                    dexVersion = if (root != null && dexDir != null) {
+                        DexEditedStore.read(root)[dexDir]?.version ?: 39
+                    } else 39,
+                    loaded = true,
+                    content = text,
+                    originalContent = text,
+                    methods = SmaliParse.parseMethods(text),
+                    strings = SmaliParse.parseStrings(text)
+                )
             }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            LogSink.e("Editor", "Cannot read ${file.absolutePath}", error)
+            _state.value = _state.value.copy(
+                fileName = file.name,
+                info = getApplication<Application>().getString(R.string.editor_open_failed_fmt, file.name)
+            )
+            return
         }
-        val (root, dexDir) = resolveDexContext(File(workDirPath), file)
-        val version = if (root != null && dexDir != null) {
-            DexEditedStore.read(root)[dexDir]?.version ?: 39
-        } else 39
-
-        val methods = SmaliParse.parseMethods(text)
-        val strings = SmaliParse.parseStrings(text)
-
-        _state.value = _state.value.copy(
-            filePath = filePath,
-            fileName = file.name,
-            workDir = workDirPath,
-            rootDecompDir = root?.absolutePath,
-            dexDirName = dexDir,
-            dexVersion = version,
-            loaded = true,
-            content = text,
-            originalContent = text,
-            dirty = false,
-            methods = methods,
-            strings = strings
-        )
-        LogSink.i("Editor", "Opened ${file.absolutePath} (dex v$version)")
+        _state.value = document.copy(prefs = _state.value.prefs)
+        LogSink.i("Editor", "Opened ${file.absolutePath} (dex v${document.dexVersion})")
     }
 
     private fun resolveDexContext(workDir: File, file: File): Pair<File?, String?> {
@@ -103,28 +112,40 @@ class SmaliEditorViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    fun save() = viewModelScope.launch {
-        val s = _state.value
-        if (!s.loaded) return@launch
-        withContext(Dispatchers.IO) {
-            runCatching { File(s.filePath).writeText(s.content) }
-                .onFailure { LogSink.e("Editor", "Save failed for ${s.filePath}", it) }
-        }
-        s.rootDecompDir?.let { root ->
-            s.dexDirName?.let { dir ->
-                DexEditedStore.setEditedFlag(File(root), dir, 1)
-                LogSink.i("Editor", "Marked ${File(root).name}/$dir as edited (value=1)")
-            }
-        }
-        _state.value = s.copy(
-            originalContent = s.content,
-            dirty = false,
-            info = getApplication<Application>().getString(R.string.editor_saved_info_fmt, s.fileName)
-        )
-    }
+    fun save() = viewModelScope.async { saveCurrentDocument() }
 
-    fun autoSaveIfNeeded() {
-        if (_state.value.prefs.autoSave && _state.value.dirty) save()
+    private suspend fun saveCurrentDocument(): Boolean {
+        val s = _state.value
+        if (!s.loaded || s.saving) return false
+        if (!s.dirty) return true
+        _state.value = s.copy(saving = true, info = null)
+        return try {
+            withContext(Dispatchers.IO) {
+                saveSmaliDocument(File(s.filePath), s.originalContent, s.content) {
+                    if (s.rootDecompDir != null && s.dexDirName != null) {
+                        DexEditedStore.setEditedFlag(File(s.rootDecompDir), s.dexDirName, 1)
+                    }
+                }
+            }
+            val current = _state.value
+            val stillDirty = current.content != s.content
+            _state.value = current.copy(
+                originalContent = s.content,
+                dirty = stillDirty,
+                info = getApplication<Application>().getString(R.string.editor_saved_info_fmt, s.fileName)
+            )
+            !stillDirty
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            LogSink.e("Editor", "Save failed for ${s.filePath}", error)
+            _state.value = _state.value.copy(
+                info = getApplication<Application>().getString(R.string.editor_save_failed_fmt, s.fileName)
+            )
+            false
+        } finally {
+            _state.value = _state.value.copy(saving = false)
+        }
     }
 
     fun consumeInfo() {
@@ -138,13 +159,16 @@ class SmaliEditorViewModel(app: Application) : AndroidViewModel(app) {
     fun resolveTypeToFile(type: String): File? {
         val workDir = File(_state.value.workDir)
         val rel = SmaliParse.typeToSmaliRelPath(type)
+        val workPath = runCatching { workDir.canonicalFile.toPath() }.getOrNull() ?: return null
         val decompDirs = workDir.listFiles { f -> f.isDirectory && f.name.endsWith("_dex_decomp") }
             ?: return null
         for (dir in decompDirs) {
             val subDirs = dir.listFiles { f -> f.isDirectory } ?: continue
             for (sub in subDirs) {
-                val candidate = File(sub, rel)
-                if (candidate.isFile) return candidate
+                val subPath = runCatching { sub.canonicalFile.toPath() }.getOrNull() ?: continue
+                if (!subPath.startsWith(workPath)) continue
+                val file = runCatching { File(sub, rel).canonicalFile }.getOrNull() ?: continue
+                if (file.toPath().startsWith(subPath) && file.isFile) return file
             }
         }
         return null
