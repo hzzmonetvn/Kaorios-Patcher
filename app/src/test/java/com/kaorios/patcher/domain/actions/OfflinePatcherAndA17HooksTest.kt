@@ -88,6 +88,7 @@ class OfflinePatcherAndA17HooksTest {
                 zf.getEntry("system/lib/libkaoripif_diagnostic.so") != null
             )
             val propText = zf.getInputStream(zf.getEntry("module.prop")).readBytes().toString(Charsets.UTF_8)
+            assertTrue(propText.contains("author=hzzmonetvn"))
             assertTrue(propText.contains("version=2.0.6.4"))
             assertTrue(propText.contains("versionCode=2064"))
         }
@@ -1006,6 +1007,18 @@ class OfflinePatcherAndA17HooksTest {
         assertTrue(text.contains("rm -rf /data/dalvik-cache/arm/system@framework@* /data/dalvik-cache/arm/system_ext@framework@*"))
         assertTrue(text.contains("rm -rf /data/misc/apexdata/com.android.art/dalvik-cache/arm64/system@framework@* /data/misc/apexdata/com.android.art/dalvik-cache/arm64/system_ext@framework@*"))
         assertTrue(text.contains("rm -rf /data/misc/apexdata/com.android.art/dalvik-cache/arm/system@framework@* /data/misc/apexdata/com.android.art/dalvik-cache/arm/system_ext@framework@*"))
+        assertTrue(text.contains("product@framework@*"))
+        assertTrue(text.contains("vendor@framework@*"))
+        assertTrue(text.contains("odm@framework@*"))
+        val postBytes = File(tmplRoot, "post-fs-data.sh").readBytes()
+        assertEquals("post-fs-data.sh must use LF-only (0 CR bytes)", 0, postBytes.count { it == '\r'.code.toByte() })
+        assertFalse(postBytes.toString(Charsets.UTF_8).contains("resetprop"))
+        val sysPropBytes = File(tmplRoot, "system.prop").readBytes()
+        assertEquals("system.prop must use LF-only (0 CR bytes)", 0, sysPropBytes.count { it == '\r'.code.toByte() })
+        assertFalse(sysPropBytes.toString(Charsets.UTF_8).contains("ro.crypto.state"))
+        val svcBytes = File(tmplRoot, "service.sh").readBytes()
+        assertEquals("service.sh must use LF-only (0 CR bytes)", 0, svcBytes.count { it == '\r'.code.toByte() })
+        assertFalse(svcBytes.toString(Charsets.UTF_8).contains("ro.crypto.state"))
     }
 
     @Test

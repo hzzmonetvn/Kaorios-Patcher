@@ -1,3 +1,2 @@
 #add to system/build.prop
 persist.sys.kaorios=kousei
-ro.crypto.state=encrypted

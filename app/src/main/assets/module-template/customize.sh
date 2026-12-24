@@ -93,3 +93,7 @@ rm -rf /data/dalvik-cache/arm64/system@framework@* /data/dalvik-cache/arm64/syst
 rm -rf /data/dalvik-cache/arm/system@framework@* /data/dalvik-cache/arm/system_ext@framework@*
 rm -rf /data/misc/apexdata/com.android.art/dalvik-cache/arm64/system@framework@* /data/misc/apexdata/com.android.art/dalvik-cache/arm64/system_ext@framework@*
 rm -rf /data/misc/apexdata/com.android.art/dalvik-cache/arm/system@framework@* /data/misc/apexdata/com.android.art/dalvik-cache/arm/system_ext@framework@*
+rm -rf /data/dalvik-cache/arm64/product@framework@* /data/dalvik-cache/arm64/vendor@framework@* /data/dalvik-cache/arm64/odm@framework@*
+rm -rf /data/dalvik-cache/arm/product@framework@* /data/dalvik-cache/arm/vendor@framework@* /data/dalvik-cache/arm/odm@framework@*
+rm -rf /data/misc/apexdata/com.android.art/dalvik-cache/arm64/product@framework@* /data/misc/apexdata/com.android.art/dalvik-cache/arm64/vendor@framework@* /data/misc/apexdata/com.android.art/dalvik-cache/arm64/odm@framework@*
+rm -rf /data/misc/apexdata/com.android.art/dalvik-cache/arm/product@framework@* /data/misc/apexdata/com.android.art/dalvik-cache/arm/vendor@framework@* /data/misc/apexdata/com.android.art/dalvik-cache/arm/odm@framework@*

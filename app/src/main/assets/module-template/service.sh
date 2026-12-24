@@ -28,7 +28,6 @@ PROPERTIES="
 ro.boot.verifiedbootstate=green
 ro.boot.veritymode=enforcing
 vendor.boot.vbmeta.device_state=locked
-ro.crypto.state=encrypted
 ro.secureboot.lockstate=locked
 ro.boot.flash.locked=1
 ro.boot.vbmeta.device_state=locked

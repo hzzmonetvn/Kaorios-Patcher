@@ -242,7 +242,7 @@ class BuildUseCase(private val ctx: Context) {
             return buildString {
                 append("id=kaoriostoolbox\n")
                 append("name=KaoriosToolbox\n")
-                append("author=Kousei_VN\n")
+                append("author=hzzmonetvn\n")
                 append("version=$version\n")
                 append("versionCode=$versionCode\n")
                 append("description=Kaorios Toolbox\n")
