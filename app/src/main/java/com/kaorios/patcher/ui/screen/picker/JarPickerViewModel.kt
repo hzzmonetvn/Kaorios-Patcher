@@ -200,7 +200,8 @@ class JarPickerViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun startAutoPatchAndBuild(
         exportTreeUri: Uri,
-        includeToolboxApk: Boolean
+        includeToolboxApk: Boolean,
+        enableDexRedivision: Boolean = false
     ) {
         val s = _state.value
         if (s.mode != WorkMode.KAORIOS_PATCHER) return
@@ -254,7 +255,8 @@ class JarPickerViewModel(app: Application) : AndroidViewModel(app) {
                     ctx = app,
                     workDir = workDir,
                     roots = roots,
-                    androidVersion = androidVersion
+                    androidVersion = androidVersion,
+                    enableDexRedivision = enableDexRedivision
                 ) { stage ->
                     _state.value = _state.value.copy(progressStage = stage)
                 }

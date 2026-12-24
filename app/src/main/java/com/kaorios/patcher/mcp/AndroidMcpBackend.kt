@@ -54,8 +54,12 @@ class AndroidMcpBackend(private val ctx: Context) : McpBackend {
         internal fun normalizeAndroidVersionToSdk(versionOrSdk: Int): Int =
             AutoPatchPlan.normalizeAndroidVersionToSdk(versionOrSdk)
 
-        internal fun autoScriptsFor(sdkInt: Int, hasConflicts: Boolean): List<String> =
-            AutoPatchPlan.autoScriptsFor(sdkInt, hasConflicts)
+        internal fun autoScriptsFor(
+            sdkInt: Int,
+            hasConflicts: Boolean,
+            enableDexRedivision: Boolean = false
+        ): List<String> =
+            AutoPatchPlan.autoScriptsFor(sdkInt, hasConflicts, enableDexRedivision)
 
         internal fun autoPatchModeFor(sdkInt: Int): String =
             AutoPatchPlan.autoPatchModeFor(sdkInt).name
@@ -775,12 +779,14 @@ class AndroidMcpBackend(private val ctx: Context) : McpBackend {
         androidVersion: Int?,
         exportDir: String?,
         includeToolboxApk: Boolean,
-        redivisionLimit: Int?
+        redivisionLimit: Int?,
+        enableDexRedivision: Boolean?
     ): String = mutationMutex.withLock {
         val sdk = if (androidVersion != null) normalizeAndroidVersionToSdk(androidVersion) else Build.VERSION.SDK_INT
+        val runRedivision = enableDexRedivision ?: (redivisionLimit != null)
 
         // 1. Prepare from system jars
-        LogSink.i("AutoPatch", "── auto: prepare (input=${androidVersion ?: "host"} → SDK $sdk) ──")
+        LogSink.i("AutoPatch", "── auto: prepare (input=${androidVersion ?: "host"} → SDK $sdk, redivision=$runRedivision) ──")
         val prep = prepareWorkspaceLocked()
 
         // 2. Conflict scan on the freshly decompiled tree
@@ -800,6 +806,7 @@ class AndroidMcpBackend(private val ctx: Context) : McpBackend {
         val retryOutcome = AutoPatchPlan.runWithConflictRetry(
             sdkInt = sdk,
             hasConflicts = conflicts.isNotEmpty(),
+            enableDexRedivision = runRedivision,
             onRetry = {
                 LogSink.i("AutoPatch", "── auto: run failed, retrying once with remove_hooks prepended ──")
             }
@@ -819,6 +826,7 @@ class AndroidMcpBackend(private val ctx: Context) : McpBackend {
                 put("ok", false)
                 put("sdkInt", sdk)
                 put("patchMode", mode)
+                put("enableDexRedivision", runRedivision)
                 put("workDir", prep.second)
                 put("error", "auto_patch aborted before module build because run_actions failed")
                 putJsonArray("conflictsDetected") {
@@ -841,6 +849,7 @@ class AndroidMcpBackend(private val ctx: Context) : McpBackend {
             put("ok", buildOk)
             put("sdkInt", sdk)
             put("patchMode", mode)
+            put("enableDexRedivision", runRedivision)
             put("workDir", prep.second)
             putJsonArray("conflictsDetected") {
                 conflicts.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }

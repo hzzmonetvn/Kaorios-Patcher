@@ -558,11 +558,20 @@ fun FileBrowserScreen(
             selectedVersion = selectedAndroidVersion,
             detectedVersion = AutoPatchPlan.sdkIntToAndroidVersion(Build.VERSION.SDK_INT),
             detectedSdkInt = Build.VERSION.SDK_INT,
+            enableDexRedivision = editorPrefs.enableDexRedivision,
+            onToggleDexRedivision = { checked ->
+                scope.launch {
+                    EditorPrefs.update(ctx) { copy(enableDexRedivision = checked) }
+                }
+            },
             onSelectVersion = { selectedAndroidVersion = it },
             onDismiss = { showAutoPatchDialog = false },
             onConfirm = {
                 showAutoPatchDialog = false
-                vm.runAutoPatch(selectedAndroidVersion)
+                vm.runAutoPatch(
+                    androidVersion = selectedAndroidVersion,
+                    enableDexRedivision = editorPrefs.enableDexRedivision
+                )
             }
         )
     }
@@ -987,6 +996,8 @@ private fun AutoPatchDialog(
     selectedVersion: Int,
     detectedVersion: Int,
     detectedSdkInt: Int,
+    enableDexRedivision: Boolean,
+    onToggleDexRedivision: (Boolean) -> Unit,
     onSelectVersion: (Int) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
@@ -1007,6 +1018,34 @@ private fun AutoPatchDialog(
                     detectedSdkInt = detectedSdkInt,
                     onSelect = onSelectVersion
                 )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleDexRedivision(!enableDexRedivision) }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Checkbox(
+                        checked = enableDexRedivision,
+                        onCheckedChange = onToggleDexRedivision
+                    )
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .padding(start = 4.dp, top = 8.dp)
+                    ) {
+                        Text(
+                            stringResource(R.string.auto_patch_enable_dex_redivision),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            stringResource(R.string.auto_patch_enable_dex_redivision_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         },
         confirmButton = {

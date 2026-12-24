@@ -35,7 +35,7 @@ class KaoriosMcpTest {
         override suspend fun writeSmali(workDir: String?, path: String, content: String?, target: String?, replacement: String?) = """{"ok":true,"path":"$path"}"""
         override suspend fun decompileToJava(workDir: String?, path: String, includeSiblings: Boolean) = """{"java":"class Foo {}"}"""
         override suspend fun runActions(workDir: String?, scripts: List<String>, patchMode: String, redivisionLimit: Int?) = """{"ok":true,"scripts":${scripts.size}}"""
-        override suspend fun autoPatch(androidVersion: Int?, exportDir: String?, includeToolboxApk: Boolean, redivisionLimit: Int?) = """{"ok":true,"sdkInt":$androidVersion}"""
+        override suspend fun autoPatch(androidVersion: Int?, exportDir: String?, includeToolboxApk: Boolean, redivisionLimit: Int?, enableDexRedivision: Boolean?) = """{"ok":true,"sdkInt":$androidVersion,"enableDexRedivision":$enableDexRedivision}"""
         override suspend fun buildOutput(workDir: String?, kind: String, exportDir: String?, includeToolboxApk: Boolean) = """{"ok":true,"kind":"$kind"}"""
         override suspend fun getLogs(limit: Int, filter: String?) = "line1\nline2"
     }
@@ -364,7 +364,11 @@ class KaoriosMcpTest {
         assertFalse(s14.contains("remove_invoke_custom"))
         assertFalse(s14.contains("remove_build_flag"))
         assertFalse(s14.contains("remove_hooks"))
+        assertFalse(s14.contains("dex_redivision"))
         assertEquals("ORIGINAL", AndroidMcpBackend.autoPatchModeFor(AndroidMcpBackend.normalizeAndroidVersionToSdk(14)))
+
+        val s14Rediv = AndroidMcpBackend.autoScriptsFor(AndroidMcpBackend.normalizeAndroidVersionToSdk(14), false, enableDexRedivision = true)
+        assertTrue(s14Rediv.contains("dex_redivision"))
 
         val s15 = AndroidMcpBackend.autoScriptsFor(AndroidMcpBackend.normalizeAndroidVersionToSdk(15), false)
         assertTrue(s15.contains("remove_invoke_custom"))

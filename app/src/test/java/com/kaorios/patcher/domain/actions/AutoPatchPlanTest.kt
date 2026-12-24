@@ -50,28 +50,31 @@ class AutoPatchPlanTest {
             assertEquals(expectedMode, AutoPatchPlan.autoPatchModeFor(sdk))
 
             for (hasConflicts in listOf(false, true)) {
-                val ids = AutoPatchPlan.autoScriptsFor(sdk, hasConflicts)
-                assertEquals(hasConflicts, "remove_hooks" in ids)
-                assertEquals(version == 15, "remove_invoke_custom" in ids)
-                assertEquals(version >= 17, "remove_build_flag" in ids)
-                assertTrue(ids.contains("dex_redivision"))
-                assertTrue(ids.contains("kaoriostoolbox_206"))
-                assertTrue(ids.contains("hide_dev_options"))
-                assertTrue(ids.contains("hide_app"))
-                assertTrue(ids.contains("spoof_installed_source"))
-                assertFalse(ids.contains("update_kaorios_dex"))
+                for (enableRediv in listOf(false, true)) {
+                    val ids = AutoPatchPlan.autoScriptsFor(sdk, hasConflicts, enableRediv)
+                    assertEquals(hasConflicts, "remove_hooks" in ids)
+                    assertEquals(version == 15, "remove_invoke_custom" in ids)
+                    assertEquals(version >= 17, "remove_build_flag" in ids)
+                    assertEquals(enableRediv, "dex_redivision" in ids)
+                    assertTrue(ids.contains("kaoriostoolbox_206"))
+                    assertTrue(ids.contains("hide_dev_options"))
+                    assertTrue(ids.contains("hide_app"))
+                    assertTrue(ids.contains("spoof_installed_source"))
+                    assertFalse(ids.contains("update_kaorios_dex"))
 
-                val ordered = ActionsRegistry.sortForExecution(ids.map { registryById.getValue(it) })
-                    .map { it.script.id }
-                val tbIdx = ordered.indexOf("kaoriostoolbox_206")
-                assertTrue(ordered.indexOf("dex_redivision") < tbIdx)
-                if (hasConflicts) assertTrue(ordered.indexOf("remove_hooks") < tbIdx)
-                if (version == 15) assertTrue(ordered.indexOf("remove_invoke_custom") < tbIdx)
-                if (version >= 17) assertTrue(ordered.indexOf("remove_build_flag") < tbIdx)
-                assertTrue(tbIdx < ordered.indexOf("hide_dev_options"))
-                assertTrue(tbIdx < ordered.indexOf("hide_app"))
-                assertTrue(tbIdx < ordered.indexOf("spoof_installed_source"))
+                    val ordered = ActionsRegistry.sortForExecution(ids.map { registryById.getValue(it) })
+                        .map { it.script.id }
+                    val tbIdx = ordered.indexOf("kaoriostoolbox_206")
+                    if (enableRediv) assertTrue(ordered.indexOf("dex_redivision") < tbIdx)
+                    if (hasConflicts) assertTrue(ordered.indexOf("remove_hooks") < tbIdx)
+                    if (version == 15) assertTrue(ordered.indexOf("remove_invoke_custom") < tbIdx)
+                    if (version >= 17) assertTrue(ordered.indexOf("remove_build_flag") < tbIdx)
+                    assertTrue(tbIdx < ordered.indexOf("hide_dev_options"))
+                    assertTrue(tbIdx < ordered.indexOf("hide_app"))
+                    assertTrue(tbIdx < ordered.indexOf("spoof_installed_source"))
+                }
             }
+            assertFalse("dex_redivision" in AutoPatchPlan.autoScriptsFor(sdk, false))
         }
     }
 
@@ -123,7 +126,11 @@ class AutoPatchPlanTest {
 
         // 2. Clean first pass fails -> retries once with remove_hooks prepended and recovers
         val seen2 = mutableListOf<List<String>>()
-        val out2 = AutoPatchPlan.runWithConflictRetry(sdkInt = 37, hasConflicts = false) { scripts, mode ->
+        val out2 = AutoPatchPlan.runWithConflictRetry(
+            sdkInt = 37,
+            hasConflicts = false,
+            enableDexRedivision = true
+        ) { scripts, mode ->
             assertEquals(PatchMode.ALL, mode)
             seen2 += scripts
             AutoPatchPlan.BatchOutcome(ok = seen2.size == 2, payload = seen2.size)
@@ -132,7 +139,9 @@ class AutoPatchPlanTest {
         assertTrue(out2.retriedWithRemoveHooks)
         assertEquals(2, seen2.size)
         assertFalse("remove_hooks" in seen2[0])
+        assertTrue("dex_redivision" in seen2[0])
         assertEquals("remove_hooks", seen2[1].first())
+        assertTrue("dex_redivision" in seen2[1])
 
         // 3. Clean first pass fails and retry fails -> fail-closed (ok = false)
         var calls3 = 0

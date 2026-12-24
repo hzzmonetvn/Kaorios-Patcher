@@ -53,12 +53,16 @@ object AutoPatchPlan {
         else -> 17
     }
 
-    fun autoScriptsFor(sdkInt: Int, hasConflicts: Boolean): List<String> {
+    fun autoScriptsFor(
+        sdkInt: Int,
+        hasConflicts: Boolean,
+        enableDexRedivision: Boolean = false
+    ): List<String> {
         val scripts = mutableListOf<String>()
         if (hasConflicts) scripts += "remove_hooks"
         if (sdkInt == 35) scripts += "remove_invoke_custom" // A15 only R8 invoke-custom
         if (sdkInt >= 37) scripts += "remove_build_flag"    // A17 Build$VERSION flags
-        scripts += "dex_redivision"
+        if (enableDexRedivision) scripts += "dex_redivision"
         scripts += "kaoriostoolbox_206"
         scripts += "hide_dev_options"
         scripts += "hide_app"
@@ -106,11 +110,12 @@ object AutoPatchPlan {
     suspend fun <T> runWithConflictRetry(
         sdkInt: Int,
         hasConflicts: Boolean,
+        enableDexRedivision: Boolean = false,
         onRetry: () -> Unit = {},
         runBatch: suspend (scripts: List<String>, mode: PatchMode) -> BatchOutcome<T>
     ): RetryOutcome<T> {
         val mode = autoPatchModeFor(sdkInt)
-        var scripts = autoScriptsFor(sdkInt, hasConflicts)
+        var scripts = autoScriptsFor(sdkInt, hasConflicts, enableDexRedivision)
         var outcome = runBatch(scripts, mode)
         var retried = false
         if (!outcome.ok && !scripts.contains("remove_hooks")) {

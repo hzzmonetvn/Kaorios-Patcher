@@ -133,6 +133,11 @@ fun SettingsScreen(onBack: () -> Unit) {
                 checked = snapshot.includeToolboxApk,
                 onChanged = { v -> scope.launch { EditorPrefs.update(ctx) { copy(includeToolboxApk = v) } } }
             )
+            SwitchRow(
+                label = stringResource(R.string.settings_enable_dex_redivision),
+                checked = snapshot.enableDexRedivision,
+                onChanged = { v -> scope.launch { EditorPrefs.update(ctx) { copy(enableDexRedivision = v) } } }
+            )
 
             Spacer(Modifier.size(16.dp))
             Text(

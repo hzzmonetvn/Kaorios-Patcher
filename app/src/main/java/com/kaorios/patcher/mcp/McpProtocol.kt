@@ -38,7 +38,8 @@ interface McpBackend {
         androidVersion: Int?,
         exportDir: String?,
         includeToolboxApk: Boolean,
-        redivisionLimit: Int?
+        redivisionLimit: Int?,
+        enableDexRedivision: Boolean? = null
     ): String
     suspend fun buildOutput(
         workDir: String?,
@@ -247,6 +248,7 @@ class McpHandler(
                     prop("androidVersion", "integer", "Android version (13..17). Omit to use the host device's SDK_INT.")
                     prop("exportDir", "string", "Optional output dir on device storage (e.g. /sdcard/Download/KaoriosOut)")
                     prop("includeToolboxApk", "boolean", "Bundle latest KaoriosToolbox APK into priv-app (default false)")
+                    prop("enableDexRedivision", "boolean", "Run dex_redivision before patching to rebalance classes*.dex (default false; auto-enabled when redivisionLimit is set)")
                     prop("redivisionLimit", "integer", "Optional method limit (20000..64000) for dex_redivision")
                 }
             )
@@ -321,7 +323,8 @@ class McpHandler(
                     androidVersion = args.int("androidVersion"),
                     exportDir = args.str("exportDir"),
                     includeToolboxApk = args.bool("includeToolboxApk") ?: false,
-                    redivisionLimit = args.int("redivisionLimit")
+                    redivisionLimit = args.int("redivisionLimit"),
+                    enableDexRedivision = args.bool("enableDexRedivision")
                 )
                 "build_output" -> backend.buildOutput(
                     workDir = args.str("workDir"),

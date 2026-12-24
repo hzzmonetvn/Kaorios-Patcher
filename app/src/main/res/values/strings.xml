@@ -219,6 +219,7 @@
     <string name="settings_section_behavior">Behavior</string>
     <string name="settings_auto_save">Auto-save on screen exit</string>
     <string name="settings_include_toolbox_apk">Download &amp; bundle KaoriosToolbox APK in module zip</string>
+    <string name="settings_enable_dex_redivision">Run Dex Redivision during auto-patch</string>
     <string name="settings_section_theme">Theme</string>
     <string name="settings_theme_system">System</string>
     <string name="settings_theme_dark">Dark</string>
@@ -326,4 +327,6 @@
     <string name="auto_patch_dialog_confirm">Patch</string>
     <string name="auto_patch_done_fmt">Auto patch OK · Android %1$d (%2$d/%3$d)</string>
     <string name="auto_patch_progress_title">Auto patching…</string>
+    <string name="auto_patch_enable_dex_redivision">Dex Redivision</string>
+    <string name="auto_patch_enable_dex_redivision_hint">Rebalances classes*.dex before patching (enable only if hitting the 64K limit; may create extra classesN.dex).</string>
 </resources>

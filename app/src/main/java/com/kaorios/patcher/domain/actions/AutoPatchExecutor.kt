@@ -31,6 +31,7 @@ object AutoPatchExecutor {
         workDir: File,
         roots: List<File>,
         androidVersion: Int,
+        enableDexRedivision: Boolean = false,
         progress: (String) -> Unit = {}
     ): Result {
         require(roots.isNotEmpty()) { "Workspace has no *_dex_decomp directories." }
@@ -46,6 +47,7 @@ object AutoPatchExecutor {
         val retryOutcome = AutoPatchPlan.runWithConflictRetry(
             sdkInt = sdk,
             hasConflicts = conflicts.isNotEmpty(),
+            enableDexRedivision = enableDexRedivision,
             onRetry = {
                 LogSink.i("AutoPatch", "run failed, retrying once with remove_hooks prepended")
                 progress(ctx.getString(R.string.auto_patch_progress_retry))

@@ -114,7 +114,8 @@ fun JarPickerScreen(
             }
             vm.startAutoPatchAndBuild(
                 exportTreeUri = uri,
-                includeToolboxApk = editorPrefs.includeToolboxApk
+                includeToolboxApk = editorPrefs.includeToolboxApk,
+                enableDexRedivision = editorPrefs.enableDexRedivision
             )
         }
     }
@@ -234,6 +235,44 @@ fun JarPickerScreen(
                                 )
                                 Text(
                                     stringResource(R.string.browser_build_include_toolbox_apk_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !state.running) {
+                                    val next = !editorPrefs.enableDexRedivision
+                                    scope.launch {
+                                        EditorPrefs.update(ctx) { copy(enableDexRedivision = next) }
+                                    }
+                                }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Checkbox(
+                                checked = editorPrefs.enableDexRedivision,
+                                enabled = !state.running,
+                                onCheckedChange = { checked ->
+                                    scope.launch {
+                                        EditorPrefs.update(ctx) { copy(enableDexRedivision = checked) }
+                                    }
+                                }
+                            )
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .padding(start = 4.dp, top = 8.dp)
+                            ) {
+                                Text(
+                                    stringResource(R.string.auto_patch_enable_dex_redivision),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    stringResource(R.string.auto_patch_enable_dex_redivision_hint),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

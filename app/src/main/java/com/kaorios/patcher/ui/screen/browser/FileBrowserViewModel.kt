@@ -625,7 +625,10 @@ class FileBrowserViewModel(app: Application) : AndroidViewModel(app) {
      * Runs the exact shared Android-version-only auto-patch pipeline on the open workspace.
      * No manual per-hook/script selection is exposed to users.
      */
-    fun runAutoPatch(androidVersion: Int) = viewModelScope.launch {
+    fun runAutoPatch(
+        androidVersion: Int,
+        enableDexRedivision: Boolean = false
+    ) = viewModelScope.launch {
         val workDir = _state.value.workDir ?: return@launch
         val roots = _state.value.roots.map { it.rootDecompDir }
         if (roots.isEmpty()) {
@@ -652,7 +655,8 @@ class FileBrowserViewModel(app: Application) : AndroidViewModel(app) {
                 ctx = app,
                 workDir = workDir,
                 roots = roots,
-                androidVersion = androidVersion
+                androidVersion = androidVersion,
+                enableDexRedivision = enableDexRedivision
             ) { stage ->
                 _actionState.value = _actionState.value.copy(stage = stage)
             }

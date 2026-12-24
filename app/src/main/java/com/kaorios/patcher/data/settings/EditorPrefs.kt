@@ -37,6 +37,7 @@ object EditorPrefs {
     private val KEY_MCP_TOKEN = stringPreferencesKey("mcp_token")
     private val KEY_LOG_PASTE_PROVIDER = stringPreferencesKey("log_paste_provider")
     private val KEY_INCLUDE_TOOLBOX_APK = booleanPreferencesKey("include_toolbox_apk")
+    private val KEY_ENABLE_DEX_REDIVISION = booleanPreferencesKey("enable_dex_redivision")
 
     data class Snapshot(
         val fontSize: Float = 14f,
@@ -50,7 +51,8 @@ object EditorPrefs {
         val mcpLanAccess: Boolean = false,
         val mcpToken: String = "",
         val logPasteProvider: String = "auto", // "auto" | "nullpaste" | "pasteguru"
-        val includeToolboxApk: Boolean = true
+        val includeToolboxApk: Boolean = true,
+        val enableDexRedivision: Boolean = false
     )
 
     fun flow(ctx: Context): Flow<Snapshot> = ctx.editorDataStore.data.map { p ->
@@ -66,7 +68,8 @@ object EditorPrefs {
             mcpLanAccess = p[KEY_MCP_LAN] ?: false,
             mcpToken = p[KEY_MCP_TOKEN] ?: "",
             logPasteProvider = p[KEY_LOG_PASTE_PROVIDER] ?: "auto",
-            includeToolboxApk = p[KEY_INCLUDE_TOOLBOX_APK] ?: true
+            includeToolboxApk = p[KEY_INCLUDE_TOOLBOX_APK] ?: true,
+            enableDexRedivision = p[KEY_ENABLE_DEX_REDIVISION] ?: false
         )
     }
 
@@ -84,7 +87,8 @@ object EditorPrefs {
                 mcpLanAccess = p[KEY_MCP_LAN] ?: false,
                 mcpToken = p[KEY_MCP_TOKEN] ?: "",
                 logPasteProvider = p[KEY_LOG_PASTE_PROVIDER] ?: "auto",
-                includeToolboxApk = p[KEY_INCLUDE_TOOLBOX_APK] ?: true
+                includeToolboxApk = p[KEY_INCLUDE_TOOLBOX_APK] ?: true,
+                enableDexRedivision = p[KEY_ENABLE_DEX_REDIVISION] ?: false
             )
             val next = current.mutator()
             p[KEY_FONT_SIZE] = next.fontSize
@@ -99,6 +103,7 @@ object EditorPrefs {
             p[KEY_MCP_TOKEN] = next.mcpToken
             p[KEY_LOG_PASTE_PROVIDER] = next.logPasteProvider
             p[KEY_INCLUDE_TOOLBOX_APK] = next.includeToolboxApk
+            p[KEY_ENABLE_DEX_REDIVISION] = next.enableDexRedivision
         }
     }
 }

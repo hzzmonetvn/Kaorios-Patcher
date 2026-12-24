@@ -214,6 +214,7 @@
     <string name="settings_section_behavior">Hành vi</string>
     <string name="settings_auto_save">Auto-save khi rời màn hình</string>
     <string name="settings_include_toolbox_apk">Tải &amp; kèm APK KaoriosToolbox khi xuất module</string>
+    <string name="settings_enable_dex_redivision">Chạy Dex Redivision khi tự động patch</string>
     <string name="settings_section_theme">Giao diện</string>
     <string name="settings_theme_system">Hệ thống</string>
     <string name="settings_theme_dark">Tối</string>
@@ -321,4 +322,6 @@
     <string name="auto_patch_dialog_confirm">Patch</string>
     <string name="auto_patch_done_fmt">Auto patch OK · Android %1$d (%2$d/%3$d)</string>
     <string name="auto_patch_progress_title">Đang tự động patch…</string>
+    <string name="auto_patch_enable_dex_redivision">Phân chia lại DEX (Dex Redivision)</string>
+    <string name="auto_patch_enable_dex_redivision_hint">Phân phối lại classes*.dex trước khi patch (chỉ bật khi chạm giới hạn 64K; có thể tạo thêm classesN.dex).</string>
 </resources>
