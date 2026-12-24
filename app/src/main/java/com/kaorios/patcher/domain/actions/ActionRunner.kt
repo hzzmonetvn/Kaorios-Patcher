@@ -95,10 +95,12 @@ class ActionRunner(
                         }
                         val rel = srcFile.relativeTo(workDir).path.replace('\\', '/')
                         val snapFile = File(snapshotDir, rel)
+                        val origBackup = File(snapshotDir, "_orig/$rel")
                         snapFile.parentFile?.let(FileIo::ensureDir)
-                        val origBytes = srcFile.readBytes()
-                        FileIo.writeBytesAtomically(snapFile, origBytes)
-                        snapshotMap[op.key] = SnapshotFile(srcFile, snapFile, rel, origBytes)
+                        origBackup.parentFile?.let(FileIo::ensureDir)
+                        FileIo.copyAtomically(srcFile, origBackup)
+                        FileIo.copyAtomically(origBackup, snapFile)
+                        snapshotMap[op.key] = SnapshotFile(srcFile, snapFile, origBackup, rel, origBackup.length())
                         LogSink.d("Actions", "prep copy: ${srcFile.name} ← $rel")
                     } catch (ce: CancellationException) {
                         throw ce
@@ -129,21 +131,26 @@ class ActionRunner(
                     }
                     progress("[${script.id}] patch ${op.key}")
                     val opStart = System.currentTimeMillis()
-                    val beforeBytes = snap.snapFile.readBytes()
+                    val beforeSize = snap.snapFile.length()
                     try {
                         val applied = applyOp(op, snap.snapFile)
                         val dt = System.currentTimeMillis() - opStart
                         if (applied) {
-                            val afterBytes = snap.snapFile.readBytes()
-                            val afterText = afterBytes.toString(Charsets.UTF_8)
-                            val delta = afterBytes.size - beforeBytes.size
-                            val state = if (delta == 0 && afterBytes.contentEquals(beforeBytes)) {
+                            val afterSize = snap.snapFile.length()
+                            val delta = afterSize - beforeSize
+                            val state = if (delta == 0L && FileIo.filesEqual(snap.snapFile, snap.origBackup)) {
                                 "UNCHANGED"
                             } else {
                                 "MODIFIED"
                             }
-                            val khCount = countOccurrences(afterText, "KaoriosHook")
-                            val ntCount = countOccurrences(afterText, "NTHooks")
+                            var khCount = 0
+                            var ntCount = 0
+                            snap.snapFile.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                                lines.forEach { line ->
+                                    if (line.contains("KaoriosHook")) khCount += countOccurrences(line, "KaoriosHook")
+                                    if (line.contains("NTHooks")) ntCount += countOccurrences(line, "NTHooks")
+                                }
+                            }
                             val ntNote = if (ntCount > 0) " NTHooks=$ntCount!" else ""
                             LogSink.detail(
                                 "Actions",
@@ -176,7 +183,7 @@ class ActionRunner(
 
                 // Commit: fail-closed if any target changed between preflight and commit.
                 val changedDuringPreflight = snapshotMap.values.filter {
-                    !it.originalFile.isFile || !it.originalFile.readBytes().contentEquals(it.originalBytes)
+                    !it.originalFile.isFile || !FileIo.filesEqual(it.originalFile, it.origBackup)
                 }
                 if (changedDuringPreflight.isNotEmpty()) {
                     val names = changedDuringPreflight.joinToString { it.originalFile.name }
@@ -194,13 +201,12 @@ class ActionRunner(
                 val pendingCommits = mutableListOf<PendingCommit>()
                 for (snap in snapshotMap.values) {
                     if (!seenTargets.add(snap.originalFile)) continue
-                    val newBytes = snap.snapFile.readBytes()
-                    if (newBytes.contentEquals(snap.originalBytes)) continue
+                    if (FileIo.filesEqual(snap.snapFile, snap.origBackup)) continue
                     pendingCommits.add(
                         PendingCommit(
                             originalFile = snap.originalFile,
-                            originalBytes = snap.originalBytes,
-                            newBytes = newBytes,
+                            origBackup = snap.origBackup,
+                            snapFile = snap.snapFile,
                             relPath = snap.relPath,
                             dexContext = resolveDexContext(snap.originalFile)
                         )
@@ -235,7 +241,7 @@ class ActionRunner(
                 val updatedRoots = mutableListOf<File>()
                 try {
                     for (pc in pendingCommits) {
-                        FileIo.writeBytesAtomically(pc.originalFile, pc.newBytes)
+                        FileIo.copyAtomically(pc.snapFile, pc.originalFile)
                         committedFiles.add(pc)
                     }
                     for ((root, dexNames) in touchedByRoot) {
@@ -249,7 +255,7 @@ class ActionRunner(
                     }
                 } catch (t: Throwable) {
                     for (pc in committedFiles.asReversed()) {
-                        runCatching { FileIo.writeBytesAtomically(pc.originalFile, pc.originalBytes) }
+                        runCatching { FileIo.copyAtomically(pc.origBackup, pc.originalFile) }
                             .onFailure { LogSink.e("Actions", "rollback failed for ${pc.relPath}", it) }
                     }
                     for (root in updatedRoots.asReversed()) {
@@ -365,15 +371,15 @@ class ActionRunner(
     private data class SnapshotFile(
         val originalFile: File,
         val snapFile: File,
+        val origBackup: File,
         val relPath: String,
-        /** Nội dung gốc lúc preflight — dùng để phát hiện file bị sửa giữa chừng. */
-        val originalBytes: ByteArray
+        val originalSize: Long
     )
 
     private data class PendingCommit(
         val originalFile: File,
-        val originalBytes: ByteArray,
-        val newBytes: ByteArray,
+        val origBackup: File,
+        val snapFile: File,
         val relPath: String,
         val dexContext: Pair<File, String>?
     )

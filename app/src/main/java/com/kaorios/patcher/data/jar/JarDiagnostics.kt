@@ -122,12 +122,14 @@ object JarDiagnostics {
                     val method = entry.method
                     when {
                         name.endsWith(".dex", ignoreCase = true) -> {
-                            val bytes = zf.getInputStream(entry).use { it.readBytes() }
-                            dexReports += parseDexReport(name, method, entry.size, dataOffset, bytes)
+                            dexReports += zf.getInputStream(entry).use { ins ->
+                                parseDexReportStream(name, method, entry.size, dataOffset, ins)
+                            }
                         }
                         name.endsWith(".so", ignoreCase = true) -> {
-                            val bytes = zf.getInputStream(entry).use { it.readBytes() }
-                            soReports += parseSoReport(name, method, entry.size, dataOffset, bytes)
+                            soReports += zf.getInputStream(entry).use { ins ->
+                                parseSoReportStream(name, method, entry.size, dataOffset, ins)
+                            }
                         }
                         name.endsWith(".jar", ignoreCase = true) ||
                             name.endsWith(".apk", ignoreCase = true) ||
@@ -209,32 +211,59 @@ object JarDiagnostics {
         }
     }
 
-    private fun parseDexReport(
+    private fun parseDexReportStream(
         name: String,
         method: Int,
         size: Long,
         dataOffset: Long,
-        bytes: ByteArray
+        ins: java.io.InputStream
     ): DexEntryReport {
         val mod4 = if (dataOffset >= 0) (dataOffset % 4L).toInt() else -1
         var ver = "?"
         var cls = 0
         var mtd = 0
         var fld = 0
-        if (bytes.size >= DEX_HEADER_MIN_SIZE &&
-            bytes[0] == 'd'.code.toByte() &&
-            bytes[1] == 'e'.code.toByte() &&
-            bytes[2] == 'x'.code.toByte() &&
-            bytes[3] == '\n'.code.toByte()
+        val header = ByteArray(DEX_HEADER_MIN_SIZE)
+        var headerFilled = 0
+        val foundMarkers = BooleanArray(HOOK_MARKERS.size)
+        val maxNeedle = HOOK_MARKERS.maxOf { it.second.size }
+        val buf = ByteArray(64 * 1024 + maxNeedle)
+        var carry = 0
+        while (true) {
+            val n = ins.read(buf, carry, 64 * 1024)
+            if (n < 0) break
+            val total = carry + n
+            if (headerFilled < DEX_HEADER_MIN_SIZE) {
+                val copyLen = minOf(DEX_HEADER_MIN_SIZE - headerFilled, n)
+                System.arraycopy(buf, carry, header, headerFilled, copyLen)
+                headerFilled += copyLen
+            }
+            for (i in HOOK_MARKERS.indices) {
+                if (!foundMarkers[i] && containsBytes(buf, total, HOOK_MARKERS[i].second)) {
+                    foundMarkers[i] = true
+                }
+            }
+            if (total > maxNeedle) {
+                System.arraycopy(buf, total - maxNeedle, buf, 0, maxNeedle)
+                carry = maxNeedle
+            } else {
+                carry = total
+            }
+        }
+        if (headerFilled >= DEX_HEADER_MIN_SIZE &&
+            header[0] == 'd'.code.toByte() &&
+            header[1] == 'e'.code.toByte() &&
+            header[2] == 'x'.code.toByte() &&
+            header[3] == '\n'.code.toByte()
         ) {
-            ver = String(bytes, 4, 3, Charsets.US_ASCII)
-            val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            ver = String(header, 4, 3, Charsets.US_ASCII)
+            val bb = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
             fld = bb.getInt(80)
             mtd = bb.getInt(88)
             cls = bb.getInt(96)
         }
-        val markers = HOOK_MARKERS.mapNotNull { (label, needle) ->
-            if (containsBytes(bytes, needle)) label else null
+        val markers = HOOK_MARKERS.mapIndexedNotNull { idx, (label, _) ->
+            if (foundMarkers[idx]) label else null
         }
         return DexEntryReport(
             name = name,
@@ -250,18 +279,27 @@ object JarDiagnostics {
         )
     }
 
-    private fun parseSoReport(
+    private fun parseSoReportStream(
         name: String,
         method: Int,
         size: Long,
         dataOffset: Long,
-        bytes: ByteArray
+        ins: java.io.InputStream
     ): SoEntryReport {
         val mod4k = if (dataOffset >= 0) (dataOffset % 4096L).toInt() else -1
         val mod16k = if (dataOffset >= 0) (dataOffset % 16384L).toInt() else -1
+        // ELF header + program headers sit at the front of the file; cap read to 256 KB.
+        val maxRead = 256 * 1024
+        val bytes = ByteArray(maxRead)
+        var filled = 0
+        while (filled < maxRead) {
+            val n = ins.read(bytes, filled, maxRead - filled)
+            if (n < 0) break
+            filled += n
+        }
         var bits = 0
         val aligns = mutableListOf<Long>()
-        if (bytes.size >= 56 &&
+        if (filled >= 56 &&
             bytes[0] == 0x7F.toByte() &&
             bytes[1] == 'E'.code.toByte() &&
             bytes[2] == 'L'.code.toByte() &&
@@ -270,26 +308,26 @@ object JarDiagnostics {
             val eiClass = bytes[4].toInt() and 0xFF
             val eiData = bytes[5].toInt() and 0xFF
             val order = if (eiData == 2) ByteOrder.BIG_ENDIAN else ByteOrder.LITTLE_ENDIAN
-            val bb = ByteBuffer.wrap(bytes).order(order)
-            if (eiClass == 2 && bytes.size >= 64) {
+            val bb = ByteBuffer.wrap(bytes, 0, filled).order(order)
+            if (eiClass == 2 && filled >= 64) {
                 bits = 64
                 val phOff = bb.getLong(32)
                 val phEntSize = bb.getShort(54).toInt() and 0xFFFF
                 val phNum = bb.getShort(56).toInt() and 0xFFFF
                 for (i in 0 until phNum) {
                     val off = phOff + i.toLong() * phEntSize.toLong()
-                    if (off < 0 || off + 56 > bytes.size) break
+                    if (off < 0 || off + 56 > filled) break
                     val pType = bb.getInt(off.toInt())
                     if (pType == 1) aligns += bb.getLong(off.toInt() + 48)
                 }
-            } else if (eiClass == 1 && bytes.size >= 52) {
+            } else if (eiClass == 1 && filled >= 52) {
                 bits = 32
                 val phOff = bb.getInt(28).toLong() and 0xFFFFFFFFL
                 val phEntSize = bb.getShort(42).toInt() and 0xFFFF
                 val phNum = bb.getShort(44).toInt() and 0xFFFF
                 for (i in 0 until phNum) {
                     val off = phOff + i.toLong() * phEntSize.toLong()
-                    if (off < 0 || off + 32 > bytes.size) break
+                    if (off < 0 || off + 32 > filled) break
                     val pType = bb.getInt(off.toInt())
                     if (pType == 1) aligns += bb.getInt(off.toInt() + 28).toLong() and 0xFFFFFFFFL
                 }
@@ -368,10 +406,10 @@ object JarDiagnostics {
         return result
     }
 
-    private fun containsBytes(haystack: ByteArray, needle: ByteArray): Boolean {
-        if (needle.isEmpty() || haystack.size < needle.size) return false
+    private fun containsBytes(haystack: ByteArray, length: Int, needle: ByteArray): Boolean {
+        if (needle.isEmpty() || length < needle.size) return false
         val first = needle[0]
-        val max = haystack.size - needle.size
+        val max = length - needle.size
         var i = 0
         while (i <= max) {
             if (haystack[i] == first) {

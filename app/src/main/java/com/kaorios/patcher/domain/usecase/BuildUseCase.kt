@@ -452,10 +452,9 @@ class BuildUseCase(private val ctx: Context) {
             progress(ctx.getString(R.string.build_progress_compile_dex_fmt, dexName, entry.version))
             val t0 = System.currentTimeMillis()
             try {
-                val bytes = Smali.assemble(smaliRoot, entry.version)
                 val outDex = File(jarDecompDir, "$dexName.dex")
-                FileIo.writeBytesAtomically(outDex, bytes)
-                LogSink.detail("Build", "smali OK · $dexName (${bytes.size}B, ${System.currentTimeMillis() - t0}ms)")
+                val sizeBytes = Smali.assembleToFile(smaliRoot, entry.version, outDex)
+                LogSink.detail("Build", "smali OK · $dexName (${sizeBytes}B, ${System.currentTimeMillis() - t0}ms)")
                 compiled++
             } catch (ce: CancellationException) {
                 throw ce
@@ -480,10 +479,9 @@ class BuildUseCase(private val ctx: Context) {
         progress(ctx.getString(R.string.build_progress_compile_merged))
         val t0 = System.currentTimeMillis()
         try {
-            val bytes = Smali.assemble(smaliRoot, 39)
             val outDex = File(jarDecompDir, "classes.dex")
-            FileIo.writeBytesAtomically(outDex, bytes)
-            LogSink.detail("Build", "smali OK · merged (${bytes.size}B, ${System.currentTimeMillis() - t0}ms)")
+            val sizeBytes = Smali.assembleToFile(smaliRoot, 39, outDex)
+            LogSink.detail("Build", "smali OK · merged (${sizeBytes}B, ${System.currentTimeMillis() - t0}ms)")
             return 1
         } catch (ce: CancellationException) {
             throw ce

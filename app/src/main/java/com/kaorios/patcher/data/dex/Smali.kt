@@ -75,37 +75,63 @@ object Smali {
      * Biên dịch toàn bộ file `.smali` trong [smaliRoot] thành 1 ByteArray dex.
      */
     fun assemble(smaliRoot: File, dexVersion: Int): ByteArray {
+        val parent = smaliRoot.parentFile ?: smaliRoot
+        val tmpOut = File.createTempFile("kaorios_build_mem_", ".dex", parent)
+        return try {
+            assembleToFile(smaliRoot, dexVersion, tmpOut)
+            tmpOut.readBytes()
+        } finally {
+            tmpOut.delete()
+        }
+    }
+
+    /**
+     * Biên dịch trực tiếp ra [outDex] (ghi file tạm cạnh đích rồi rename atomic),
+     * không nạp cả file `.dex` 15-40MB vào heap RAM.
+     */
+    fun assembleToFile(smaliRoot: File, dexVersion: Int, outDex: File): Long {
         val t0 = System.currentTimeMillis()
-        LogSink.i(TAG, "assemble() start — root=${smaliRoot.absolutePath}, dexVersion=$dexVersion")
+        LogSink.i(TAG, "assembleToFile() start — root=${smaliRoot.absolutePath}, dexVersion=$dexVersion")
 
         require(smaliRoot.isDirectory) { "smaliRoot is not a directory: $smaliRoot" }
 
-        val files = smaliRoot.walkTopDown()
-            .onFail { file, ex -> throw ex }
-            .filter { it.isFile && it.name.endsWith(".smali", ignoreCase = true) }
-            .toList()
-        LogSink.i(TAG, "  found ${files.size} .smali files")
-        if (files.isEmpty()) error("No .smali files found under $smaliRoot")
-
-        // Sample 3 file để log (giúp trace nếu có file rỗng / sai path)
-        files.take(3).forEach { LogSink.d(TAG, "  sample: ${it.absolutePath} (${it.length()}B)") }
-        val zeroByte = files.firstOrNull { it.length() == 0L }
-        if (zeroByte != null) LogSink.w(TAG, "  WARN: 0-byte .smali file: ${zeroByte.absolutePath}")
+        val paths = ArrayList<String>()
+        var zeroBytePath: String? = null
+        smaliRoot.walkTopDown()
+            .onFail { _, ex -> throw ex }
+            .forEach { file ->
+                if (file.isFile && file.name.endsWith(".smali", ignoreCase = true)) {
+                    paths.add(file.absolutePath)
+                    if (zeroBytePath == null && file.length() == 0L) {
+                        zeroBytePath = file.absolutePath
+                    }
+                }
+            }
+        LogSink.i(TAG, "  found ${paths.size} .smali files")
+        if (paths.isEmpty()) error("No .smali files found under $smaliRoot")
+        if (zeroBytePath != null) LogSink.w(TAG, "  WARN: 0-byte .smali file: $zeroBytePath")
 
         val apiLvl = apiLevelForDexVersion(dexVersion)
-        val tmpOut = File.createTempFile("kaorios_build_", ".dex", smaliRoot.parentFile ?: smaliRoot)
+        val outParent = outDex.parentFile ?: smaliRoot.parentFile ?: smaliRoot
+        com.kaorios.patcher.util.FileIo.ensureDir(outParent)
+        val tmpOut = File.createTempFile("kaorios_build_", ".dex", outParent)
         try {
-            LogSink.i(TAG, "  temp output: ${tmpOut.absolutePath} (apiLevel=$apiLvl, threads=${Runtime.getRuntime().availableProcessors()})")
+            val maxMemMb = Runtime.getRuntime().maxMemory() / (1024L * 1024L)
+            val cpuJobs = Runtime.getRuntime().availableProcessors().coerceIn(1, 3)
+            val workerJobs = when {
+                maxMemMb <= 256L -> 1
+                maxMemMb <= 512L -> minOf(cpuJobs, 2)
+                else -> cpuJobs
+            }
+            LogSink.i(TAG, "  temp output: ${tmpOut.absolutePath} (apiLevel=$apiLvl, jobs=$workerJobs, maxMem=${maxMemMb}MB)")
 
             val options = SmaliOptions().apply {
                 apiLevel = apiLvl
                 outputDexFile = tmpOut.absolutePath
-                jobs = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
+                jobs = workerJobs
                 verboseErrors = true
             }
             dumpSmaliOptions(options)
-
-            val paths: List<String> = files.map { it.absolutePath }
 
             val (ok, capText) = synchronized(stdStreamLock) {
                 val origErr = System.err
@@ -136,24 +162,22 @@ object Smali {
             }
 
             if (capText.isNotEmpty()) {
-                // Giới hạn 4KB để tránh spam log.
                 val limited = if (capText.length > 4000) capText.take(4000) + "\n…(truncated)" else capText
                 LogSink.w(TAG, "  smali stderr/stdout output:\n$limited")
             }
             LogSink.i(TAG, "  Smali.assemble returned = $ok")
 
+            val size = tmpOut.length()
             if (!ok) {
-                val size = tmpOut.length()
                 error("Smali.assemble() returned false — smali error (check logcat/log lines with tag 'smali'). tmpSize=${size}B")
             }
-
-            val bytes = tmpOut.readBytes()
+            if (size <= 0L) error("Smali assemble produced a 0-byte dex.")
+            com.kaorios.patcher.util.FileIo.moveAtomically(tmpOut, outDex)
             val dt = System.currentTimeMillis() - t0
-            LogSink.i(TAG, "assemble OK — output ${bytes.size} bytes in ${dt}ms")
-            if (bytes.isEmpty()) error("Smali assemble produced a 0-byte dex.")
-            return bytes
+            LogSink.i(TAG, "assembleToFile OK — output $size bytes in ${dt}ms")
+            return size
         } finally {
-            tmpOut.delete()
+            if (tmpOut.exists()) tmpOut.delete()
         }
     }
 

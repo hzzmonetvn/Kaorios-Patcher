@@ -103,6 +103,49 @@ object FileIo {
         }
     }
 
+    /** Streams [src] to a temporary sibling of [dest], fsyncs, and atomically replaces [dest]. */
+    fun copyAtomically(src: File, dest: File) {
+        val parent = dest.parentFile?.let(::ensureDir) ?: File(".").canonicalFile
+        val tmp = File.createTempFile("${dest.name}.", ".tmp", parent)
+        try {
+            src.inputStream().use { ins ->
+                FileOutputStream(tmp).use { fos ->
+                    copy(ins, fos)
+                    runCatching { fos.fd.sync() }
+                }
+            }
+            moveAtomically(tmp, dest)
+        } catch (t: Throwable) {
+            runCatching { Files.deleteIfExists(tmp.toPath()) }
+            throw t
+        }
+    }
+
+    /** Compares two files byte-for-byte with constant 64 KB buffer memory. */
+    fun filesEqual(a: File, b: File): Boolean {
+        if (!a.isFile || !b.isFile) return false
+        if (a.length() != b.length()) return false
+        val bufA = ByteArray(64 * 1024)
+        val bufB = ByteArray(64 * 1024)
+        a.inputStream().use { inA ->
+            b.inputStream().use { inB ->
+                while (true) {
+                    val nA = inA.read(bufA)
+                    if (nA < 0) return inB.read() < 0
+                    var filled = 0
+                    while (filled < nA) {
+                        val nB = inB.read(bufB, filled, nA - filled)
+                        if (nB < 0) return false
+                        filled += nB
+                    }
+                    for (i in 0 until nA) {
+                        if (bufA[i] != bufB[i]) return false
+                    }
+                }
+            }
+        }
+    }
+
     fun writeTextAtomically(dest: File, text: String, charset: Charset = Charsets.UTF_8) {
         writeBytesAtomically(dest, text.toByteArray(charset))
     }

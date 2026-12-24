@@ -41,33 +41,40 @@ object Baksmali {
         progress: (current: Int, total: Int) -> Unit = { _, _ -> }
     ): Int = coroutineScope {
         val options = BaksmaliOptions()
-        val classes = dex.dex.classes.toList()
-        val total = classes.size
+        val classSet = dex.dex.classes
+        val total = classSet.size
         if (total == 0) return@coroutineScope 0
         FileIo.ensureDir(outRoot)
         val rootPath = outRoot.canonicalFile.toPath().normalize()
 
-        // Chia theo parallelism của thiết bị. Giới hạn 4 workers cho dexlib2 để tránh OOM
-        // khi compile frame.jar (~10k class, ~200MB RAM peak).
-        val workers = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
-        val chunkSize = (total + workers - 1) / workers
+        // Scale worker count to JVM maxMemory so large framework DEX files do not OOM.
+        val maxMemMb = Runtime.getRuntime().maxMemory() / (1024L * 1024L)
+        val cpuWorkers = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
+        val workers = when {
+            maxMemMb <= 256L -> 1
+            maxMemMb <= 512L -> minOf(cpuWorkers, 2)
+            else -> minOf(cpuWorkers, 3)
+        }
+        val iterator = classSet.iterator()
+        val iterLock = Any()
         val done = AtomicInteger(0)
         // Một class không dump được mà vẫn build tiếp sẽ làm dex thiếu class trong im lặng.
         val failures = ConcurrentLinkedQueue<String>()
 
         val reportStep = (total / 100).coerceAtLeast(25)
-        val jobs = (0 until workers).map { w ->
+        val jobs = (0 until workers).map {
             async(Dispatchers.IO) {
-                val start = w * chunkSize
-                val end = ((w + 1) * chunkSize).coerceAtMost(total)
-                for (i in start until end) {
+                while (true) {
+                    val classDef = synchronized(iterLock) {
+                        if (iterator.hasNext()) iterator.next() else null
+                    } ?: break
                     try {
-                        writeClass(classes[i], outRoot, rootPath, options)
+                        writeClass(classDef, outRoot, rootPath, options)
                     } catch (ce: CancellationException) {
                         throw ce
                     } catch (e: Exception) {
-                        failures.add(classes[i].type)
-                        LogSink.e("Baksmali", "Failed to dump ${classes[i].type}", e)
+                        failures.add(classDef.type)
+                        LogSink.e("Baksmali", "Failed to dump ${classDef.type}", e)
                     }
                     val c = done.incrementAndGet()
                     if (c % reportStep == 0 || c == total) progress(c, total)
