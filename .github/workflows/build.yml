@@ -121,6 +121,7 @@ jobs:
           cp_jars="$(find cli/build/install/cli/lib -name '*.jar' | paste -sd: -)"
           native-image \
             --no-fallback \
+            --initialize-at-build-time=kotlin.DeprecationLevel \
             -H:+ReportExceptionStackTraces \
             -cp "$cp_jars" \
             com.kaorios.patcher.cli.MainKt \
@@ -166,13 +167,17 @@ jobs:
           $cp = (Get-ChildItem cli/build/install/cli/lib -Filter '*.jar').FullName -join ';'
           native-image `
             --no-fallback `
+            --initialize-at-build-time=kotlin.DeprecationLevel `
             -H:+ReportExceptionStackTraces `
             -cp $cp `
             com.kaorios.patcher.cli.MainKt `
             -o dist\kaorios-patcher-windows-x86_64
+          if ($LASTEXITCODE -ne 0) { throw "native-image failed: $LASTEXITCODE" }
           .\dist\kaorios-patcher-windows-x86_64.exe version
+          if ($LASTEXITCODE -ne 0) { throw "version smoke check failed: $LASTEXITCODE" }
           $payloadCheck = Join-Path $env:RUNNER_TEMP "cli-payload-check"
           .\dist\kaorios-patcher-windows-x86_64.exe extract-payload --out $payloadCheck
+          if ($LASTEXITCODE -ne 0) { throw "extract-payload smoke check failed: $LASTEXITCODE" }
           if (-not (Test-Path "$payloadCheck\classes.dex")) { throw "Missing classes.dex" }
           if (-not (Test-Path "$payloadCheck\kaoripif\x86_64\libkaoripif.so")) { throw "Missing x86_64 libkaoripif.so" }
           Get-Item dist\kaorios-patcher-windows-x86_64.exe | Select-Object Name,Length
