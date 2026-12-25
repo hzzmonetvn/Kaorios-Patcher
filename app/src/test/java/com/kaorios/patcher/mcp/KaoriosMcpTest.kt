@@ -171,7 +171,8 @@ class KaoriosMcpTest {
         assertNotEquals(t1, t2)
 
         assertTrue(McpHttpServer.isAuthorized("Bearer $t1", t1))
-        assertFalse(McpHttpServer.isAuthorized("Bearer ${t1.dropLast(1)}0", t1))
+        val flippedLast = if (t1.last() == '0') '1' else '0'
+        assertFalse(McpHttpServer.isAuthorized("Bearer ${t1.dropLast(1)}$flippedLast", t1))
         assertFalse(McpHttpServer.isAuthorized("bearer $t1", t1))
         assertFalse(McpHttpServer.isAuthorized("Bearer $t1 ", t1))
         assertFalse(McpHttpServer.isAuthorized(t1, t1))
