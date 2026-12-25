@@ -23,4 +23,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "KaoriosPatcher"
-include(":app")
+include(":app", ":cli")

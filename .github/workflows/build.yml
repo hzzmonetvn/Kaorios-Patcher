@@ -97,3 +97,89 @@ jobs:
             --file app/build/outputs/apk/release/app-release.apk \
             --filename "KaoriosPatcher-${base_ver}-offline-g${short_sha}-release.apk" \
             --caption "$caption"
+
+  build-cli-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up GraalVM 21
+        uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: '21'
+          distribution: 'graalvm'
+          cache: 'gradle'
+
+      - name: Test CLI, build fat JAR and native single binary (Linux x86_64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :cli:test :cli:jarAll :cli:installDist
+          mkdir -p dist
+          cp cli/build/libs/kaorios-patcher-all.jar dist/kaorios-patcher-all.jar
+          cp_jars="$(find cli/build/install/cli/lib -name '*.jar' | paste -sd: -)"
+          native-image \
+            --no-fallback \
+            -H:+ReportExceptionStackTraces \
+            -cp "$cp_jars" \
+            com.kaorios.patcher.cli.MainKt \
+            -o dist/kaorios-patcher-linux-x86_64
+          chmod +x dist/kaorios-patcher-linux-x86_64
+          ./dist/kaorios-patcher-linux-x86_64 version
+          ./dist/kaorios-patcher-linux-x86_64 extract-payload --out "$RUNNER_TEMP/cli-payload-check"
+          test -s "$RUNNER_TEMP/cli-payload-check/classes.dex"
+          test -s "$RUNNER_TEMP/cli-payload-check/kaoripif/x86_64/libkaoripif.so"
+          ls -lh dist/
+
+      - name: Upload Linux CLI binary and fat JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaorios-patcher-cli-linux
+          path: |
+            dist/kaorios-patcher-linux-x86_64
+            dist/kaorios-patcher-all.jar
+          if-no-files-found: error
+
+  build-cli-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up GraalVM 21
+        uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: '21'
+          distribution: 'graalvm'
+          cache: 'gradle'
+
+      - name: Set up MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Build native single binary (Windows x86_64)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          .\gradlew.bat --no-daemon :cli:installDist
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $cp = (Get-ChildItem cli/build/install/cli/lib -Filter '*.jar').FullName -join ';'
+          native-image `
+            --no-fallback `
+            -H:+ReportExceptionStackTraces `
+            -cp $cp `
+            com.kaorios.patcher.cli.MainKt `
+            -o dist\kaorios-patcher-windows-x86_64
+          .\dist\kaorios-patcher-windows-x86_64.exe version
+          $payloadCheck = Join-Path $env:RUNNER_TEMP "cli-payload-check"
+          .\dist\kaorios-patcher-windows-x86_64.exe extract-payload --out $payloadCheck
+          if (-not (Test-Path "$payloadCheck\classes.dex")) { throw "Missing classes.dex" }
+          if (-not (Test-Path "$payloadCheck\kaoripif\x86_64\libkaoripif.so")) { throw "Missing x86_64 libkaoripif.so" }
+          Get-Item dist\kaorios-patcher-windows-x86_64.exe | Select-Object Name,Length
+
+      - name: Upload Windows CLI binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaorios-patcher-cli-windows
+          path: dist/kaorios-patcher-windows-x86_64.exe
+          if-no-files-found: error

@@ -1,0 +1,9 @@
+{
+  "resources": {
+    "includes": [
+      { "pattern": "^kaorios-payload/.*" },
+      { "pattern": "^module-template/.*" },
+      { "pattern": "^META-INF/services/.*" }
+    ]
+  }
+}
