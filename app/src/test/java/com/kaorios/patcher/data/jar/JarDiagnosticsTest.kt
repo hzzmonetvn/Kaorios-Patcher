@@ -47,6 +47,10 @@ class JarDiagnosticsTest {
         sb.putLong(64 + 48, 16384L) // p_align
         File(soDir, "libtest.so").writeBytes(soBytes)
 
+        val resDir = File(src, "res").apply { mkdirs() }
+        val mimeBytes = "text/plain txt\n".toByteArray(Charsets.US_ASCII)
+        File(resDir, "debian.mime.types").writeBytes(mimeBytes)
+
         val outJar = File(tmp.root, "framework.jar")
         JarArchiver.pack(src, outJar, compress = false)
 
@@ -55,6 +59,12 @@ class JarDiagnosticsTest {
         assertEquals(64, report.sha256.length)
         assertEquals(1, report.dexEntries.size)
         assertEquals(1, report.soEntries.size)
+        assertEquals(1, report.mimeEntries.size)
+        val mime = report.mimeEntries.single()
+        assertEquals("res/debian.mime.types", mime.name)
+        assertNull(mime.error)
+        assertEquals(mimeBytes.size.toLong(), mime.readBytes)
+        assertTrue(mime.dataOffset >= 0L)
 
         val dex = report.dexEntries.single()
         assertEquals("classes.dex", dex.name)

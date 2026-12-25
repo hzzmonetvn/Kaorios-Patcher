@@ -216,13 +216,50 @@ class BuildUseCase(private val ctx: Context) {
                 ?: emptyList()
         }
 
+        internal fun collectExpectedMimeSizes(jarDecompDir: File): Map<String, Long> {
+            val resDir = File(jarDecompDir, "res")
+            if (!resDir.isDirectory) return emptyMap()
+            val files = resDir.listFiles() ?: return emptyMap()
+            val result = linkedMapOf<String, Long>()
+            for (f in files.sortedBy { it.name }) {
+                if (f.isFile && f.name.endsWith(".mime.types", ignoreCase = true)) {
+                    result["res/${f.name}"] = f.length()
+                }
+            }
+            return result
+        }
+
+        internal fun validateMimeResources(
+            info: JarDiagnostics.JarInspection,
+            expectedMimeSizes: Map<String, Long>
+        ) {
+            val badMime = info.mimeEntries.firstOrNull { it.error != null }
+            require(badMime == null) {
+                "Output ${info.fileName} has unreadable MIME resource ${badMime?.name}: ${badMime?.error}"
+            }
+            for ((entryName, expectedSize) in expectedMimeSizes) {
+                val actual = info.mimeEntries.firstOrNull { it.name.equals(entryName, ignoreCase = true) }
+                require(actual != null) {
+                    "Output ${info.fileName} is missing required resource $entryName"
+                }
+                require(actual.dataOffset >= 0L) {
+                    "Output ${info.fileName} has invalid local file header offset for $entryName"
+                }
+                require(actual.readBytes == expectedSize) {
+                    "Output ${info.fileName} truncated resource $entryName (${actual.readBytes} != $expectedSize bytes)"
+                }
+            }
+        }
+
         internal fun validateKaoriosModuleFrameworkJar(
             info: JarDiagnostics.JarInspection,
-            frameworkDexDecompDir: File
+            frameworkDexDecompDir: File,
+            expectedMimeSizes: Map<String, Long> = emptyMap()
         ) {
             require(info.zipError == null) {
                 "Cannot build KaoriosToolbox module: framework.jar archive invalid (${info.zipError})."
             }
+            validateMimeResources(info, expectedMimeSizes)
             require(info.dexEntries.any { "KaoriosHook" in it.markers }) {
                 "Cannot build KaoriosToolbox module: framework.jar has no KaoriosHook markers. Run KaoriosToolbox 2.0.6+ (Offline) first and verify all actions passed."
             }
@@ -285,6 +322,7 @@ class BuildUseCase(private val ctx: Context) {
         var compiled = 0
         val producedJars = mutableListOf<File>()
         val inspections = linkedMapOf<String, JarDiagnostics.JarInspection>()
+        val expectedMimeBySlot = linkedMapOf<String, Map<String, Long>>()
         slotDirs.forEach { jarDecompDir ->
             val logicalName = jarDecompDir.name.removeSuffix("_jar_decomp")
             val dexDecompDir = File(workDir, "${logicalName}_dex_decomp")
@@ -300,12 +338,15 @@ class BuildUseCase(private val ctx: Context) {
             }
             compiled += slotCompiled
 
+            val expectedMimeSizes = collectExpectedMimeSizes(jarDecompDir)
+            expectedMimeBySlot[logicalName] = expectedMimeSizes
             val outJar = File(outputsDir, "$logicalName.jar")
             progress(ctx.getString(R.string.build_progress_pack_jar_fmt, logicalName))
             val entries = JarArchiver.pack(jarDecompDir, outJar)
             LogSink.detail("Build", "pack jar · ${outJar.name} (${outJar.length()}B, $entries entries)")
             val inspection = JarDiagnostics.inspectArchive(outJar, "$logicalName output")
             JarDiagnostics.logInspection("Build", inspection)
+            validateMimeResources(inspection, expectedMimeSizes)
             inspections[logicalName] = inspection
             producedJars.add(outJar)
         }
@@ -323,7 +364,11 @@ class BuildUseCase(private val ctx: Context) {
         } else {
             val fwInspection = inspections["framework"]
                 ?: throw IllegalStateException("Cannot build KaoriosToolbox module: framework.jar is missing from workspace.")
-            validateKaoriosModuleFrameworkJar(fwInspection, File(workDir, "framework_dex_decomp"))
+            validateKaoriosModuleFrameworkJar(
+                fwInspection,
+                File(workDir, "framework_dex_decomp"),
+                expectedMimeBySlot["framework"].orEmpty()
+            )
             progress(ctx.getString(R.string.build_progress_resolve_module_tag))
             val tag = ActionState.preferredModuleTag(workDir) ?: KaoriosPayloadAssets.OFFLINE_TAG
             LogSink.detail("Build", "module zip version: $tag")

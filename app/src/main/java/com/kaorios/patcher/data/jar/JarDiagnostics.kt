@@ -62,6 +62,15 @@ object JarDiagnostics {
         val dataOffset: Long
     )
 
+    data class MimeResourceReport(
+        val name: String,
+        val method: Int,
+        val size: Long,
+        val dataOffset: Long,
+        val readBytes: Long,
+        val error: String? = null
+    )
+
     data class JarInspection(
         val label: String,
         val fileName: String,
@@ -71,7 +80,8 @@ object JarDiagnostics {
         val dexEntries: List<DexEntryReport>,
         val soEntries: List<SoEntryReport>,
         val otherEntries: List<JarEntrySummary>,
-        val zipError: String? = null
+        val zipError: String? = null,
+        val mimeEntries: List<MimeResourceReport> = emptyList()
     )
 
     fun sha256Hex(file: File): String {
@@ -106,8 +116,10 @@ object JarDiagnostics {
 
         val dexReports = mutableListOf<DexEntryReport>()
         val soReports = mutableListOf<SoEntryReport>()
+        val mimeReports = mutableListOf<MimeResourceReport>()
         val otherEntries = mutableListOf<JarEntrySummary>()
         var totalEntries = 0
+        var firstMimeError: String? = null
 
         return try {
             val offsets = readLocalPayloadOffsets(file)
@@ -131,6 +143,14 @@ object JarDiagnostics {
                                 parseSoReportStream(name, method, entry.size, dataOffset, ins)
                             }
                         }
+                        name.startsWith("res/", ignoreCase = true) &&
+                            name.endsWith(".mime.types", ignoreCase = true) -> {
+                            val report = inspectMimeResource(zf, entry, method, dataOffset)
+                            mimeReports += report
+                            if (report.error != null && firstMimeError == null) {
+                                firstMimeError = "${report.name}: ${report.error}"
+                            }
+                        }
                         name.endsWith(".jar", ignoreCase = true) ||
                             name.endsWith(".apk", ignoreCase = true) ||
                             name.endsWith(".prop", ignoreCase = true) ||
@@ -149,7 +169,9 @@ object JarDiagnostics {
                 totalEntries = totalEntries,
                 dexEntries = dexReports,
                 soEntries = soReports,
-                otherEntries = otherEntries
+                otherEntries = otherEntries,
+                zipError = firstMimeError,
+                mimeEntries = mimeReports
             )
         } catch (t: Throwable) {
             JarInspection(
@@ -161,7 +183,8 @@ object JarDiagnostics {
                 dexEntries = dexReports,
                 soEntries = soReports,
                 otherEntries = otherEntries,
-                zipError = "${t.javaClass.simpleName}: ${t.message}"
+                zipError = "${t.javaClass.simpleName}: ${t.message}",
+                mimeEntries = mimeReports
             )
         }
     }
@@ -206,9 +229,62 @@ object JarDiagnostics {
                 "  so · ${s.name} m=${s.method} size=${s.size}B $alignTag elf=${s.elfBits}b PT_LOAD=[$elfAlign]$pageWarn"
             )
         }
+        for (m in info.mimeEntries) {
+            val errTag = if (m.error != null) " ERROR=${m.error}" else ""
+            LogSink.detail(
+                tag,
+                "  mime · ${m.name} m=${m.method} size=${m.size}B read=${m.readBytes}B off=${m.dataOffset}$errTag"
+            )
+        }
         for (o in info.otherEntries) {
             LogSink.detail(tag, "  item · ${o.name} m=${o.method} size=${o.size}B off=${o.dataOffset}")
         }
+    }
+
+    private fun inspectMimeResource(
+        zf: ZipFile,
+        entry: java.util.zip.ZipEntry,
+        method: Int,
+        dataOffset: Long
+    ): MimeResourceReport {
+        val name = entry.name
+        val declaredSize = entry.size
+        if (dataOffset < 0L) {
+            return MimeResourceReport(
+                name = name,
+                method = method,
+                size = declaredSize,
+                dataOffset = dataOffset,
+                readBytes = 0L,
+                error = "missing or invalid local file header offset"
+            )
+        }
+        var readBytes = 0L
+        val err = try {
+            zf.getInputStream(entry).use { ins ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = ins.read(buf)
+                    if (n < 0) break
+                    readBytes += n
+                }
+            }
+            if (declaredSize >= 0L && readBytes != declaredSize) {
+                "size mismatch ($readBytes != $declaredSize)"
+            } else {
+                null
+            }
+        } catch (t: Throwable) {
+            "${t.javaClass.simpleName}: ${t.message}"
+        }
+        return MimeResourceReport(
+            name = name,
+            method = method,
+            size = declaredSize,
+            dataOffset = dataOffset,
+            readBytes = readBytes,
+            error = err
+        )
     }
 
     private fun parseDexReportStream(

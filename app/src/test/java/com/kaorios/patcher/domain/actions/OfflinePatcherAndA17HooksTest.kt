@@ -1136,6 +1136,54 @@ class OfflinePatcherAndA17HooksTest {
             dexEntries = listOf(stockInfo.dexEntries.first().copy(markers = listOf("KaoriosHook")))
         )
         BuildUseCase.validateKaoriosModuleFrameworkJar(patchedInfo, missingDir)
+
+        val missingMimeErr = runCatching {
+            BuildUseCase.validateKaoriosModuleFrameworkJar(
+                patchedInfo,
+                missingDir,
+                mapOf("res/debian.mime.types" to 42L)
+            )
+        }.exceptionOrNull()
+        assertTrue(missingMimeErr is IllegalArgumentException)
+
+        val badMimeInfo = patchedInfo.copy(
+            mimeEntries = listOf(
+                com.kaorios.patcher.data.jar.JarDiagnostics.MimeResourceReport(
+                    name = "res/debian.mime.types",
+                    method = 0,
+                    size = 42L,
+                    dataOffset = 200L,
+                    readBytes = 0L,
+                    error = "EOFException: truncated"
+                )
+            )
+        )
+        val badMimeErr = runCatching {
+            BuildUseCase.validateKaoriosModuleFrameworkJar(
+                badMimeInfo,
+                missingDir,
+                mapOf("res/debian.mime.types" to 42L)
+            )
+        }.exceptionOrNull()
+        assertTrue(badMimeErr is IllegalArgumentException)
+
+        val validMimeInfo = patchedInfo.copy(
+            mimeEntries = listOf(
+                com.kaorios.patcher.data.jar.JarDiagnostics.MimeResourceReport(
+                    name = "res/debian.mime.types",
+                    method = 0,
+                    size = 42L,
+                    dataOffset = 200L,
+                    readBytes = 42L,
+                    error = null
+                )
+            )
+        )
+        BuildUseCase.validateKaoriosModuleFrameworkJar(
+            validMimeInfo,
+            missingDir,
+            mapOf("res/debian.mime.types" to 42L)
+        )
     }
 
     @Test
