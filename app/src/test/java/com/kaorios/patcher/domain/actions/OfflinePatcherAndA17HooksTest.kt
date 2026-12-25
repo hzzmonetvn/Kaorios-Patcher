@@ -48,6 +48,15 @@ class OfflinePatcherAndA17HooksTest {
             val lib = File(assetRoot, rel)
             assertTrue("Missing native payload lib: $rel", lib.isFile && lib.length() > 10_000L)
         }
+        fun elfMachine(rel: String): Int {
+            val bytes = File(assetRoot, rel).readBytes()
+            assertTrue("Not an ELF binary: $rel", bytes.size >= 20 && bytes[0] == 0x7F.toByte() && bytes[1] == 'E'.code.toByte() && bytes[2] == 'L'.code.toByte() && bytes[3] == 'F'.code.toByte())
+            return (bytes[18].toInt() and 0xFF) or ((bytes[19].toInt() and 0xFF) shl 8)
+        }
+        assertEquals("arm64 e_machine", 183, elfMachine("system/lib64/libkaoripif.so"))
+        assertEquals("arm32 e_machine", 40, elfMachine("system/lib/libkaoripif.so"))
+        assertEquals("x86_64 e_machine", 62, elfMachine("kaoripif/x86_64/libkaoripif.so"))
+        assertEquals("x86 e_machine", 3, elfMachine("kaoripif/x86/libkaoripif.so"))
         assertFalse(
             "Redundant libkaoripif_diagnostic.so (arm64) must not be bundled",
             File(assetRoot, "system/lib64/libkaoripif_diagnostic.so").exists()
@@ -999,6 +1008,9 @@ class OfflinePatcherAndA17HooksTest {
         assertTrue(text.contains("JAR_COUNT"))
         assertTrue(text.contains("LIBKAORI_64"))
         assertTrue(text.contains("LIBKAORI_32"))
+        assertTrue(text.contains("kaoripif/x86_64/libkaoripif.so"))
+        assertTrue(text.contains("kaoripif/x86/libkaoripif.so"))
+        assertTrue(text.contains("rm -rf \"\$MODPATH/kaoripif\""))
         assertTrue(text.contains("set_perm_recursive"))
         assertTrue(text.contains("chcon -R u:object_r:system_file:s0"))
         assertTrue(text.contains("system/priv-app"))

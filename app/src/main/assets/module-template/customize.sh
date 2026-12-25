@@ -56,6 +56,42 @@ if [ "$JAR_COUNT" -eq 0 ]; then
   fail_install
 fi
 
+TARGET_ARCH="${ARCH:-}"
+if [ -z "$TARGET_ARCH" ]; then
+  case "$(uname -m 2>/dev/null)" in
+    x86_64|amd64) TARGET_ARCH="x64" ;;
+    i?86|x86) TARGET_ARCH="x86" ;;
+    aarch64|arm64) TARGET_ARCH="arm64" ;;
+    arm*) TARGET_ARCH="arm" ;;
+  esac
+fi
+
+case "$TARGET_ARCH" in
+  x64|x86_64)
+    if [ -f "$MODPATH/kaoripif/x86_64/libkaoripif.so" ]; then
+      mkdir -p "$MODPATH/system/lib64"
+      mv -f "$MODPATH/kaoripif/x86_64/libkaoripif.so" "$MODPATH/system/lib64/libkaoripif.so"
+    fi
+    if [ -f "$MODPATH/kaoripif/x86/libkaoripif.so" ]; then
+      mkdir -p "$MODPATH/system/lib"
+      mv -f "$MODPATH/kaoripif/x86/libkaoripif.so" "$MODPATH/system/lib/libkaoripif.so"
+    fi
+    ui_print "✅ Selected x86_64/x86 native PIF libraries."
+    ;;
+  x86|i?86)
+    rm -f "$MODPATH/system/lib64/libkaoripif.so"
+    if [ -f "$MODPATH/kaoripif/x86/libkaoripif.so" ]; then
+      mkdir -p "$MODPATH/system/lib"
+      mv -f "$MODPATH/kaoripif/x86/libkaoripif.so" "$MODPATH/system/lib/libkaoripif.so"
+    fi
+    ui_print "✅ Selected x86 native PIF library."
+    ;;
+  arm)
+    rm -f "$MODPATH/system/lib64/libkaoripif.so"
+    ;;
+esac
+rm -rf "$MODPATH/kaoripif"
+
 if [ -d "$MODPATH/system/framework" ]; then
   set_perm_recursive "$MODPATH/system/framework" 0 0 0755 0644
   chcon -R u:object_r:system_file:s0 "$MODPATH/system/framework" 2>/dev/null || true

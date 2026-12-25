@@ -12,16 +12,20 @@ import java.nio.file.Files
  * - `kaorios-payload/classes.dex`: DEX framework KaoriosHook/KaoriosFramework mới nhất.
  * - `kaorios-payload/system/lib64/libkaoripif.so`, `system/lib/libkaoripif.so`:
  *   Thư viện native hợp nhất (PIF, hardware spoofing và PifNative diagnostics) cho arm64-v8a và armeabi-v7a.
+ * - `kaorios-payload/kaoripif/x86_64/libkaoripif.so`, `kaoripif/x86/libkaoripif.so`:
+ *   Bản native cho emulator x86_64/x86 (được `customize.sh` chọn theo `$ARCH` khi flash và xóa thư mục tạm).
  */
 object KaoriosPayloadAssets {
 
-    const val OFFLINE_TAG = "v2.0.6.4-gc1b6928"
-    const val OFFLINE_FRAMEWORK_COMMIT = "c1b6928"
+    const val OFFLINE_TAG = "v2.0.6.4-g5c025f4"
+    const val OFFLINE_FRAMEWORK_COMMIT = "5c025f4"
     const val DEX_ASSET_PATH = "kaorios-payload/classes.dex"
 
     val NATIVE_LIB_RELATIVE_PATHS = listOf(
         "system/lib64/libkaoripif.so",
-        "system/lib/libkaoripif.so"
+        "system/lib/libkaoripif.so",
+        "kaoripif/x86_64/libkaoripif.so",
+        "kaoripif/x86/libkaoripif.so"
     )
 
     fun extractPayloadDex(ctx: Context, cacheDir: File = File(ctx.cacheDir, "offline-payload")): File {
