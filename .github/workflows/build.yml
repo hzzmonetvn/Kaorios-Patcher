@@ -122,6 +122,7 @@ jobs:
           native-image \
             --no-fallback \
             --initialize-at-build-time=kotlin.DeprecationLevel \
+            '-H:IncludeResources=^(kaorios-payload|module-template|META-INF/services)/.*' \
             -H:+ReportExceptionStackTraces \
             -cp "$cp_jars" \
             com.kaorios.patcher.cli.MainKt \
@@ -131,6 +132,8 @@ jobs:
           ./dist/kaorios-patcher-linux-x86_64 extract-payload --out "$RUNNER_TEMP/cli-payload-check"
           test -s "$RUNNER_TEMP/cli-payload-check/classes.dex"
           test -s "$RUNNER_TEMP/cli-payload-check/kaoripif/x86_64/libkaoripif.so"
+          python3 -c 'import zipfile, os; z=zipfile.ZipFile(os.environ["RUNNER_TEMP"]+"/fw-smoke.jar","w"); z.write(os.environ["RUNNER_TEMP"]+"/cli-payload-check/classes.dex","classes.dex"); z.close()'
+          ./dist/kaorios-patcher-linux-x86_64 verify --framework "$RUNNER_TEMP/fw-smoke.jar"
           ls -lh dist/
 
       - name: Upload Linux CLI binary and fat JAR
@@ -168,6 +171,7 @@ jobs:
           native-image `
             --no-fallback `
             --initialize-at-build-time=kotlin.DeprecationLevel `
+            '-H:IncludeResources=^(kaorios-payload|module-template|META-INF/services)/.*' `
             -H:+ReportExceptionStackTraces `
             -cp $cp `
             com.kaorios.patcher.cli.MainKt `
@@ -180,6 +184,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "extract-payload smoke check failed: $LASTEXITCODE" }
           if (-not (Test-Path "$payloadCheck\classes.dex")) { throw "Missing classes.dex" }
           if (-not (Test-Path "$payloadCheck\kaoripif\x86_64\libkaoripif.so")) { throw "Missing x86_64 libkaoripif.so" }
+          $fwSmoke = Join-Path $env:RUNNER_TEMP "fw-smoke.jar"
+          if (Test-Path $fwSmoke) { Remove-Item -Force $fwSmoke }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $z = [System.IO.Compression.ZipFile]::Open($fwSmoke, [System.IO.Compression.ZipArchiveMode]::Create)
+          [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z, "$payloadCheck\classes.dex", "classes.dex", [System.IO.Compression.CompressionLevel]::NoCompression) | Out-Null
+          $z.Dispose()
+          .\dist\kaorios-patcher-windows-x86_64.exe verify --framework $fwSmoke
+          if ($LASTEXITCODE -ne 0) { throw "verify smoke check failed: $LASTEXITCODE" }
           Get-Item dist\kaorios-patcher-windows-x86_64.exe | Select-Object Name,Length
 
       - name: Upload Windows CLI binary

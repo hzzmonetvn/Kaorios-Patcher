@@ -1,0 +1,11 @@
+[
+  {
+    "name": "com.android.tools.smali.smali.Smali",
+    "allPublicMethods": true
+  },
+  {
+    "name": "com.android.tools.smali.smali.SmaliOptions",
+    "allPublicFields": true,
+    "allPublicMethods": true
+  }
+]
