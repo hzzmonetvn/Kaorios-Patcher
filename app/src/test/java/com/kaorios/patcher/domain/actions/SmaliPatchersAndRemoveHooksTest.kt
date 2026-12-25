@@ -427,6 +427,8 @@ class SmaliPatchersAndRemoveHooksTest {
             it.methodSignature.endsWith(")Ljava/lang/String;") && it.fileTransform == null
         }
         assertEquals(7, stringOps.size)
+        val configOp = stringOps.first { it.key == "framework/Settings.Config.getString" }
+        assertTrue("Settings.Config.getString must be optional for Android 13 compatibility", configOp.optional)
         for (op in stringOps) {
             val isConfig = op.key.contains("Config")
             val m = if (isConfig) {

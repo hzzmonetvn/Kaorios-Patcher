@@ -24,7 +24,8 @@ object HideDevOptionsScript : ActionScript {
             key = "framework/Settings.Config.getString",
             classDescriptor = "Landroid/provider/Settings\$Config;",
             methodSignature = "getString(Ljava/lang/String;)Ljava/lang/String;",
-            checkBannedWords = false
+            checkBannedWords = false,
+            optional = true // Absent on Android 13 (SDK 33) and older OEM ROMs.
         ) { m ->
             insertConfigStringHookIfMissing(m)
         },
