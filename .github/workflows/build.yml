@@ -171,7 +171,8 @@ jobs:
           native-image `
             --no-fallback `
             --initialize-at-build-time=kotlin.DeprecationLevel `
-            '-H:IncludeResources=^(kaorios-payload|module-template|META-INF/services)/.*' `
+            -H:ResourceConfigurationFiles=cli\src\main\resources\META-INF\native-image\com.kaorios.patcher\cli\resource-config.json `
+            -H:ReflectionConfigurationFiles=cli\src\main\resources\META-INF\native-image\com.kaorios.patcher\cli\reflect-config.json `
             -H:+ReportExceptionStackTraces `
             -cp $cp `
             com.kaorios.patcher.cli.MainKt `
