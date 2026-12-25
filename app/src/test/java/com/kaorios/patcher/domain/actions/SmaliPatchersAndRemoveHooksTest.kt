@@ -884,4 +884,68 @@ class SmaliPatchersAndRemoveHooksTest {
         )
         assertNotEquals(TargetStatus.PATCHED, TargetPatcher.apply("AndroidKeyStoreSpi.smali", badRyu).status)
     }
+
+    @Test
+    fun instrumentationPatchPreservesContextWhenClobberedByRomHook() {
+        // Reproduces MIUI 14 (SRUtilsProxy) overwriting p1 (Context) with getPackageName() (String).
+        val miwiInstr = """
+            .class public Landroid/app/Instrumentation;
+            .super Ljava/lang/Object;
+
+            .method public static newApplication(Ljava/lang/Class;Landroid/content/Context;)Landroid/app/Application;
+                .registers 4
+                .annotation system Ldalvik/annotation/Throws;
+                    value = {
+                        Ljava/lang/InstantiationException;
+                    }
+                .end annotation
+                invoke-virtual {p0}, Ljava/lang/Class;->newInstance()Ljava/lang/Object;
+                move-result-object p0
+                check-cast p0, Landroid/app/Application;
+                invoke-virtual {p0, p1}, Landroid/app/Application;->attach(Landroid/content/Context;)V
+                invoke-virtual {p1}, Landroid/content/Context;->getPackageName()Ljava/lang/String;
+                move-result-object p1
+                invoke-static {p1}, Landroid/Utils/SRUtils/SRUtilsProxy;->setProps(Ljava/lang/String;)V
+                return-object p0
+            .end method
+
+            .method public newApplication(Ljava/lang/ClassLoader;Ljava/lang/String;Landroid/content/Context;)Landroid/app/Application;
+                .registers 5
+                invoke-virtual {p3}, Landroid/content/Context;->getPackageName()Ljava/lang/String;
+                move-result-object p2
+                invoke-static {p2}, Landroid/Utils/SRUtils/SRUtilsProxy;->setProps(Ljava/lang/String;)V
+                const/4 p1, 0x0
+                return-object p1
+            .end method
+        """.trimIndent() + "\n"
+
+        val (patched, changed) = InstrumentationPatch.patch(miwiInstr)
+        assertTrue(changed)
+        assertTrue(patched.contains(".locals 5"))
+        assertTrue(patched.contains("move-object/16 v4, p1"))
+        assertTrue(patched.contains("invoke-static {v4}, Landroid/security/kaorios/KaoriosHook;->initContext(Landroid/content/Context;)V"))
+        assertTrue(patched.contains("invoke-static {p3}, Landroid/security/kaorios/KaoriosHook;->initContext(Landroid/content/Context;)V"))
+        assertFalse(patched.contains("invoke-static {p1}, Landroid/security/kaorios/KaoriosHook;->initContext(Landroid/content/Context;)V"))
+        InstrumentationPatch.verify(patched)
+
+        // Idempotent re-run must keep valid snapshot and return changed=false.
+        val (repached, rechanged) = InstrumentationPatch.patch(patched)
+        assertFalse(rechanged)
+        assertEquals(patched, repached)
+
+        // Verifier must reject the old broken patch passing overwritten String register p1.
+        val broken = miwiInstr.replace(
+            "    return-object p0\n",
+            "    invoke-static {p1}, Landroid/security/kaorios/KaoriosHook;->initContext(Landroid/content/Context;)V\n    return-object p0\n"
+        ).replace(
+            "    return-object p1\n",
+            "    invoke-static {p3}, Landroid/security/kaorios/KaoriosHook;->initContext(Landroid/content/Context;)V\n    return-object p1\n"
+        )
+        expectThrows { InstrumentationPatch.verify(broken) }
+
+        // update=true must repair the broken hook.
+        val (repaired, repairedChanged) = InstrumentationPatch.patch(broken, update = true)
+        assertTrue(repairedChanged)
+        InstrumentationPatch.verify(repaired)
+    }
 }
