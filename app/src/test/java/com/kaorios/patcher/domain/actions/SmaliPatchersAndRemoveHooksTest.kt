@@ -948,4 +948,259 @@ class SmaliPatchersAndRemoveHooksTest {
         assertTrue(repairedChanged)
         InstrumentationPatch.verify(repaired)
     }
+
+    @Test
+    fun accessibilityManagerServiceAcceptsBaksmaliBlankLinesAndRepairsLegacy() {
+        val baksmaliPatched = """
+            .class public Lcom/android/server/accessibility/AccessibilityManagerService;
+            .super Ljava/lang/Object;
+
+            .method public addClient(Landroid/view/accessibility/IAccessibilityManagerClient;I)J
+                .locals 18
+                const-wide/16 v16, 0x1
+                goto/32 :kaorios_addclient_ret
+
+                :kaorios_addclient_ret
+                .line 10
+                invoke-static {}, Landroid/os/Binder;->getCallingUid()I
+
+                move-result v15
+
+                .line 11
+                invoke-static/range {v15 .. v17}, Landroid/security/kaorios/KaoriosHook;->maybeSpoofAccessibilityState(IJ)J
+
+                move-result-wide v16
+
+                return-wide v16
+            .end method
+
+            .method public getEnabledAccessibilityServiceList(II)Ljava/util/List;
+                .locals 2
+                invoke-static {}, Landroid/os/Binder;->getCallingUid()I
+
+                move-result v0
+
+                invoke-static/range {v0 .. v0}, Landroid/security/kaorios/KaoriosHook;->shouldHideAccessibilityForUid(I)Z
+
+                move-result v0
+
+                .line 20
+                if-eqz v0, :cond_kaorios_a11y_enabled_stock
+
+                invoke-static {}, Ljava/util/Collections;->emptyList()Ljava/util/List;
+
+                move-result-object v0
+
+                return-object v0
+
+                :cond_kaorios_a11y_enabled_stock
+                invoke-static {}, Ljava/util/Collections;->emptyList()Ljava/util/List;
+                move-result-object v0
+                return-object v0
+            .end method
+        """.trimIndent() + "\n"
+
+        AccessibilityManagerServicePatch.verify(baksmaliPatched)
+        val (_, changed) = AccessibilityManagerServicePatch.patch(baksmaliPatched)
+        assertFalse(changed)
+
+        val legacyWithBlanks = """
+            .class public Lcom/android/server/accessibility/AccessibilityManagerService;
+            .super Ljava/lang/Object;
+
+            .method public addClient(Landroid/view/accessibility/IAccessibilityManagerClient;I)J
+                .locals 18
+                :try_start_0
+                const-wide/16 v4, 0x1
+
+                invoke-static {}, Landroid/os/Binder;->getCallingUid()I
+
+                move-result v15
+
+                move-wide/16 v16, v4
+
+                invoke-static/range {v15 .. v17}, Landroid/security/kaorios/KaoriosHook;->maybeSpoofAccessibilityState(IJ)J
+
+                move-result-wide v16
+
+                return-wide v16
+                :try_end_0
+                .catchall {:try_start_0 .. :try_end_0} :catchall_0
+                :catchall_0
+                move-exception v0
+                throw v0
+            .end method
+        """.trimIndent() + "\n"
+
+        expectThrows { AccessibilityManagerServicePatch.verify(legacyWithBlanks) }
+        val (repaired, repairedChanged) = AccessibilityManagerServicePatch.patch(legacyWithBlanks)
+        assertTrue(repairedChanged)
+        AccessibilityManagerServicePatch.verify(repaired)
+        assertFalse(AccessibilityManagerServicePatch.patch(repaired).second)
+    }
+
+    @Test
+    fun systemServerRelocatesLegacyHookAndRejectsEmptyTryRange() {
+        val misplaced = """
+            .class public final Lcom/android/server/SystemServer;
+            .super Ljava/lang/Object;
+
+            .method public run()V
+                .locals 1
+                const/4 v0, 0x0
+                invoke-static {}, Landroid/security/kaorios/KaoriosHook;->initSystemServer()V
+                if-nez v0, :cond_loop
+                return-void
+                :cond_loop
+                invoke-static {}, Landroid/os/Looper;->loop()V
+                return-void
+            .end method
+        """.trimIndent() + "\n"
+
+        expectThrows { SystemServerPatch.verify(misplaced) }
+        val (relocated, changed) = SystemServerPatch.patch(misplaced)
+        assertTrue(changed)
+        SystemServerPatch.verify(relocated)
+        assertFalse(SystemServerPatch.patch(relocated).second)
+
+        val soleInTry = """
+            .class public final Lcom/android/server/SystemServer;
+            .super Ljava/lang/Object;
+
+            .method public run()V
+                .locals 1
+                :try_start_0
+                invoke-static {}, Landroid/security/kaorios/KaoriosHook;->initSystemServer()V
+                :try_end_0
+                .catchall {:try_start_0 .. :try_end_0} :catchall_0
+                :catchall_0
+                invoke-static {}, Landroid/os/Looper;->loop()V
+                return-void
+            .end method
+        """.trimIndent() + "\n"
+
+        expectThrows { SystemServerPatch.patch(soleInTry) }
+    }
+
+    @Test
+    fun nameValueCacheUpgradesSafeLegacyBooleanHooksAndRejectsUnsafeOnes() {
+        val inlineZero = """
+            .class public Landroid/provider/Settings${'$'}NameValueCache;
+            .super Ljava/lang/Object;
+
+            .method public getStringForUser(Landroid/content/ContentResolver;Ljava/lang/String;I)Ljava/lang/String;
+                .locals 2
+                if-eqz p1, :cond_stock
+
+                invoke-static {p1, p2, p3}, Landroid/security/kaorios/KaoriosHook;->shouldHideDevStatusFromNameValueCache(Landroid/content/ContentResolver;Ljava/lang/String;I)Z
+
+                move-result v0
+
+                if-eqz v0, :cond_stock
+
+                const-string v0, "0"
+
+                return-object v0
+
+                :cond_stock
+                const-string v0, "ok"
+                return-object v0
+            .end method
+        """.trimIndent() + "\n"
+
+        expectThrows { NameValueCachePatch.verify(inlineZero) }
+        val (up1, ch1) = NameValueCachePatch.patch(inlineZero)
+        assertTrue(ch1)
+        NameValueCachePatch.verify(up1)
+        assertFalse(NameValueCachePatch.patch(up1).second)
+
+        val inlineA11y = """
+            .class public Landroid/provider/Settings${'$'}NameValueCache;
+            .super Ljava/lang/Object;
+
+            .method public getStringForUser(Landroid/content/ContentResolver;Ljava/lang/String;I)Ljava/lang/String;
+                .locals 2
+                invoke-static/range {p1 .. p3}, Landroid/security/kaorios/KaoriosHook;->shouldHideDevStatusFromNameValueCache(Landroid/content/ContentResolver;Ljava/lang/String;I)Z
+                move-result v0
+                if-eqz v0, :cond_stock
+                const-string v0, "enabled_accessibility_services"
+                invoke-virtual {v0, p2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+                move-result v0
+                if-eqz v0, :cond_not_a11y
+                const-string v0, ""
+                return-object v0
+                :cond_not_a11y
+                const-string v0, "0"
+                return-object v0
+                :cond_stock
+                const-string v0, "ok"
+                return-object v0
+            .end method
+        """.trimIndent() + "\n"
+
+        val (up2, ch2) = NameValueCachePatch.patch(inlineA11y)
+        assertTrue(ch2)
+        NameValueCachePatch.verify(up2)
+
+        val outlinedIfNez = """
+            .class public Landroid/provider/Settings${'$'}NameValueCache;
+            .super Ljava/lang/Object;
+
+            .method public getStringForUser(Landroid/content/ContentResolver;Ljava/lang/String;I)Ljava/lang/String;
+                .locals 2
+                invoke-static/range {p1 .. p3}, Landroid/security/kaorios/KaoriosHook;->shouldHideDevStatusFromNameValueCache(Landroid/content/ContentResolver;Ljava/lang/String;I)Z
+                move-result v0
+                if-nez v0, :cond_hide
+                const-string v0, "ok"
+                return-object v0
+                :cond_hide
+                const-string v0, "0"
+                return-object v0
+            .end method
+        """.trimIndent() + "\n"
+
+        val (up3, ch3) = NameValueCachePatch.patch(outlinedIfNez)
+        assertTrue(ch3)
+        NameValueCachePatch.verify(up3)
+
+        val unsafeSideEffect = """
+            .class public Landroid/provider/Settings${'$'}NameValueCache;
+            .super Ljava/lang/Object;
+
+            .method public getStringForUser(Landroid/content/ContentResolver;Ljava/lang/String;I)Ljava/lang/String;
+                .locals 2
+                invoke-static/range {p1 .. p3}, Landroid/security/kaorios/KaoriosHook;->shouldHideDevStatusFromNameValueCache(Landroid/content/ContentResolver;Ljava/lang/String;I)Z
+                move-result v0
+                if-eqz v0, :cond_stock
+                invoke-static {}, Ljava/lang/System;->gc()V
+                const-string v0, "0"
+                return-object v0
+                :cond_stock
+                const-string v0, "ok"
+                return-object v0
+            .end method
+        """.trimIndent() + "\n"
+
+        expectThrows { NameValueCachePatch.patch(unsafeSideEffect) }
+
+        val stockJumpsIntoLabel = """
+            .class public Landroid/provider/Settings${'$'}NameValueCache;
+            .super Ljava/lang/Object;
+
+            .method public getStringForUser(Landroid/content/ContentResolver;Ljava/lang/String;I)Ljava/lang/String;
+                .locals 2
+                invoke-static/range {p1 .. p3}, Landroid/security/kaorios/KaoriosHook;->shouldHideDevStatusFromNameValueCache(Landroid/content/ContentResolver;Ljava/lang/String;I)Z
+                move-result v0
+                if-eqz v0, :cond_stock
+                const-string v0, "0"
+                return-object v0
+                :cond_stock
+                if-eqz p2, :cond_stock
+                const-string v0, "ok"
+                return-object v0
+            .end method
+        """.trimIndent() + "\n"
+
+        expectThrows { NameValueCachePatch.patch(stockJumpsIntoLabel) }
+    }
 }

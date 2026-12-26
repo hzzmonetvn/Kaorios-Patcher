@@ -23,6 +23,12 @@ object AccessibilityManagerServicePatch {
     private const val INSTALLED_LIST_LIST_SIG =
         "getInstalledAccessibilityServiceList(I)Ljava/util/List;"
     private const val ADD_CLIENT_RET_LABEL = ":kaorios_addclient_ret"
+    private const val INS_GAP =
+        "(?:\\r?\\n[ \\t]*(?:\\.(?:line|local|end local|restart local)\\b[^\\r\\n]*|#[^\\r\\n]*)?)*\\r?\\n"
+    private const val TRAILING_META =
+        "(?:\\r?\\n[ \\t]*(?:\\.(?:line|local|end local|restart local)\\b[^\\r\\n]*|#[^\\r\\n]*)?)*"
+    private const val WS_OR_META =
+        "(?:\\s|(?:(?:#|\\.(?:line|local|end local|restart local)\\b)[^\\r\\n]*))+"
 
     private val CLASS_RE = Regex(
         "(?m)^[ \\t]*\\.class\\b[^\\r\\n]*Lcom/android/server/accessibility/AccessibilityManagerService;[ \\t\\r]*$"
@@ -41,12 +47,16 @@ object AccessibilityManagerServicePatch {
             "[ \\t]*(?:#[^\\r\\n]*)?[ \\t]*(?=\\r?$)"
     )
     private val LEGACY_HOOK_RETURN_RE = Regex(
-        "(?m)^(?<indent>[ \\t]*)(?<binder>invoke-static\\s*\\{\\},\\s*Landroid/os/Binder;->getCallingUid\\(\\)I)[ \\t]*(?:#[^\\r\\n]*)?[ \\t]*\\r?\\n" +
-            "[ \\t]*move-result\\s+(?<uidReg>[vp]\\d+)[ \\t]*(?:#[^\\r\\n]*)?[ \\t]*\\r?\\n" +
-            "(?:[ \\t]*move-wide/16\\s+(?<wideDst>[vp]\\d+),\\s*(?<wideSrc>[vp]\\d+)[ \\t]*(?:#[^\\r\\n]*)?[ \\t]*\\r?\\n)?" +
+        "(?m)^(?<indent>[ \\t]*)(?<binder>invoke-static\\s*\\{\\},\\s*Landroid/os/Binder;->getCallingUid\\(\\)I)[ \\t]*(?:#[^\\r\\n]*)?" +
+            INS_GAP +
+            "[ \\t]*move-result\\s+(?<uidReg>[vp]\\d+)[ \\t]*(?:#[^\\r\\n]*)?" +
+            "(?:" + INS_GAP + "[ \\t]*move-wide(?:/16|/from16)?\\s+(?<wideDst>[vp]\\d+),\\s*(?<wideSrc>[vp]\\d+)[ \\t]*(?:#[^\\r\\n]*)?)?" +
+            INS_GAP +
             "[ \\t]*(?<hook>invoke-static/range\\s*\\{(?<rStart>[vp]\\d+)\\s*\\.\\.\\s*(?<rEnd>[vp]\\d+)\\},\\s*" +
-            Regex.escape(STATE_HOOK) + ")[ \\t]*(?:#[^\\r\\n]*)?[ \\t]*\\r?\\n" +
-            "[ \\t]*move-result-wide\\s+(?<resReg>[vp]\\d+)[ \\t]*(?:#[^\\r\\n]*)?[ \\t]*\\r?\\n" +
+            Regex.escape(STATE_HOOK) + ")[ \\t]*(?:#[^\\r\\n]*)?" +
+            INS_GAP +
+            "[ \\t]*move-result-wide\\s+(?<resReg>[vp]\\d+)[ \\t]*(?:#[^\\r\\n]*)?" +
+            INS_GAP +
             "[ \\t]*return-wide\\s+(?<retReg>[vp]\\d+)[ \\t]*(?:#[^\\r\\n]*)?[ \\t]*(?=\\r?$)"
     )
 
@@ -275,12 +285,14 @@ object AccessibilityManagerServicePatch {
                 val preceding = body.substring(0, ret.range.first)
                 val siteRe = Regex(
                     "(?m)^[ \\t]*(?<binder>invoke-static\\s*\\{\\},\\s*Landroid/os/Binder;->getCallingUid\\(\\)I)" +
-                        "[ \\t]*(?:#[^\\r\\n]*)?[ \\t]*\\r?\\n" +
-                        "[ \\t]*move-result\\s+[vp]\\d+[ \\t]*(?:#[^\\r\\n]*)?[ \\t]*\\r?\\n" +
-                        "(?:[ \\t]*move-wide/16\\s+[vp]\\d+,\\s*[vp]\\d+[ \\t]*(?:#[^\\r\\n]*)?[ \\t]*\\r?\\n)?" +
+                        "[ \\t]*(?:#[^\\r\\n]*)?" + INS_GAP +
+                        "[ \\t]*move-result\\s+[vp]\\d+[ \\t]*(?:#[^\\r\\n]*)?" +
+                        "(?:" + INS_GAP + "[ \\t]*move-wide(?:/16|/from16)?\\s+[vp]\\d+,\\s*[vp]\\d+[ \\t]*(?:#[^\\r\\n]*)?)?" +
+                        INS_GAP +
                         "[ \\t]*(?<hook>invoke-static/range\\s*\\{v\\d+\\s*\\.\\.\\s*v\\d+\\},\\s*" +
-                        Regex.escape(STATE_HOOK) + ")[ \\t]*(?:#[^\\r\\n]*)?[ \\t]*\\r?\\n" +
-                        "[ \\t]*move-result-wide\\s+$reg[ \\t]*(?:#[^\\r\\n]*)?\\s*\\z"
+                        Regex.escape(STATE_HOOK) + ")[ \\t]*(?:#[^\\r\\n]*)?" + INS_GAP +
+                        "[ \\t]*move-result-wide\\s+$reg[ \\t]*(?:#[^\\r\\n]*)?" +
+                        TRAILING_META + "\\z"
                 )
                 val site = siteRe.find(preceding)
                 require(site != null) {
@@ -313,12 +325,12 @@ object AccessibilityManagerServicePatch {
                 val hideSeq = Regex(
                     "invoke-static/range\\s*\\{(v\\d+)\\s*\\.\\.\\s*\\1\\},\\s*" +
                         Regex.escape(HIDE_HOOK) +
-                        "\\s+move-result\\s+\\1" +
-                        "\\s+if-eqz\\s+\\1,\\s*(:[A-Za-z0-9_$]+)" +
-                        "\\s+invoke-static\\s*\\{\\},\\s*(?:Ljava/util/Collections;|Landroid/content/pm/ParceledListSlice;)->emptyList\\(\\)[^\\r\\n]+" +
-                        "\\s+move-result-object\\s+\\1" +
-                        "\\s+return-object\\s+\\1" +
-                        "\\s+\\2\\b"
+                        WS_OR_META + "move-result\\s+\\1" +
+                        WS_OR_META + "if-eqz\\s+\\1,\\s*(:[A-Za-z0-9_$]+)" +
+                        WS_OR_META + "invoke-static\\s*\\{\\},\\s*(?:Ljava/util/Collections;|Landroid/content/pm/ParceledListSlice;)->emptyList\\(\\)[^\\r\\n]+" +
+                        WS_OR_META + "move-result-object\\s+\\1" +
+                        WS_OR_META + "return-object\\s+\\1" +
+                        WS_OR_META + "\\2\\b"
                 ).find(body)
                 require(hideSeq != null) {
                     "AccessibilityManagerService.$label: invalid shouldHideAccessibilityForUid control flow"

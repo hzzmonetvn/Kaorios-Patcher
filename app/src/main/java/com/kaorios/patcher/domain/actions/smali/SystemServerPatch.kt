@@ -20,6 +20,11 @@ object SystemServerPatch {
     private val HOOK_LINE_RE = Regex(
         "(?m)^[ \\t]*" + Regex.escape(HOOK_CALL) + "[ \\t]*(?:#[^\\r\\n]*)?[ \\t\\r]*$"
     )
+    private val HOOK_LINE_WITH_NL_RE = Regex(
+        "(?m)^[ \\t]*" + Regex.escape(HOOK_CALL) + "[ \\t]*(?:#[^\\r\\n]*)?[ \\t]*(?:\\r?\\n|$)"
+    )
+    private val TRY_START_LABEL_RE = Regex("^:try_start_[A-Za-z0-9_$.-]*$")
+    private val TRY_END_LABEL_RE = Regex("^:try_end_[A-Za-z0-9_$.-]*$")
     private val ANCHOR_LINE_RE = Regex(
         "(?m)^(?<indent>[ \\t]*)" + Regex.escape(ANCHOR_CALL) + "[ \\t]*(?:#[^\\r\\n]*)?[ \\t\\r]*$"
     )
@@ -52,18 +57,57 @@ object SystemServerPatch {
             "expected exactly one Looper.loop() in SystemServer.run()V; found ${anchorMatches.size}"
         }
 
-        // Hook phải đứng ngay trước Looper.loop() (chỉ cho phép dòng trống/comment/.line xen giữa).
+        // Hook phải đứng ngay trước Looper.loop() (chỉ cho phép dòng trống/comment/metadata xen giữa).
         val hookEnd = hookMatches[0].range.last + 1
         val anchorStart = anchorMatches[0].range.first
         require(hookEnd <= anchorStart) { "hook must precede Looper.loop() in SystemServer.run()V" }
         val between = body.substring(hookEnd, anchorStart)
         val gapClean = between.split(Regex("\\r?\\n")).all { line ->
             val t = line.trim()
-            t.isEmpty() || t.startsWith("#") || t.startsWith(".line ")
+            t.isEmpty() ||
+                t.startsWith("#") ||
+                t.startsWith(".line ") ||
+                t.startsWith(".local ") ||
+                t.startsWith(".end local") ||
+                t.startsWith(".restart local")
         }
         require(gapClean) {
             "initSystemServer() must directly dominate Looper.loop() without intervening code or labels"
         }
+    }
+
+    private fun relocateLegacyHook(text: String, start: Int, end: Int, body: String): String? {
+        val hookLineMatches = HOOK_LINE_RE.findAll(body).toList()
+        val strippedBodyCount = HOOK_RE.findAll(
+            body.lineSequence().joinToString("\n") { SmaliOps.stripData(it) }
+        ).count()
+        if (hookLineMatches.isEmpty() || hookLineMatches.size != strippedBodyCount) return null
+
+        val outsideStripped = (text.substring(0, start) + text.substring(end))
+            .lineSequence()
+            .joinToString("\n") { SmaliOps.stripData(it) }
+        if (HOOK_TARGET in outsideStripped) return null
+
+        val strippedBody = HOOK_LINE_WITH_NL_RE.replace(body, "")
+        if (HOOK_TARGET in strippedBody) return null
+
+        // Fail closed if stripping leaves any empty try_start..try_end range with no bytecode.
+        var pendingTryStart: String? = null
+        for (rawLine in strippedBody.lineSequence()) {
+            val t = rawLine.trim()
+            if (t.isEmpty() || t.startsWith("#") || t.startsWith(".")) continue
+            if (TRY_START_LABEL_RE.matches(t)) {
+                pendingTryStart = t
+                continue
+            }
+            if (TRY_END_LABEL_RE.matches(t)) {
+                if (pendingTryStart != null) return null
+                continue
+            }
+            if (t.startsWith(":")) continue
+            pendingTryStart = null
+        }
+        return text.substring(0, start) + strippedBody + text.substring(end)
     }
 
     fun patch(text: String): Pair<String, Boolean> {
@@ -72,8 +116,15 @@ object SystemServerPatch {
         val body = text.substring(start, end)
 
         if (HOOK_TARGET in body) {
-            verify(text)
-            return text to false
+            if (runCatching { verify(text) }.isSuccess) {
+                return text to false
+            }
+            val relocated = relocateLegacyHook(text, start, end, body)
+                ?: run {
+                    verify(text)
+                    return text to false
+                }
+            return patch(relocated)
         }
 
         val anchorMatches = ANCHOR_LINE_RE.findAll(body).toList()

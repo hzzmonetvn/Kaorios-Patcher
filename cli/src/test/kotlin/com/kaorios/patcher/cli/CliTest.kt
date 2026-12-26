@@ -1,8 +1,14 @@
 package com.kaorios.patcher.cli
 
+import com.kaorios.patcher.data.dex.Baksmali
+import com.kaorios.patcher.data.dex.DexIo
+import com.kaorios.patcher.data.dex.Smali
 import com.kaorios.patcher.data.jar.JarDiagnostics
 import com.kaorios.patcher.domain.actions.BackendBundle
 import com.kaorios.patcher.domain.actions.SmaliEngine
+import com.kaorios.patcher.domain.actions.smali.TargetPatcher
+import com.kaorios.patcher.domain.actions.smali.TargetStatus
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -201,5 +207,110 @@ class CliTest {
             val prop = zf.getInputStream(zf.getEntry("module.prop")).readBytes().toString(Charsets.UTF_8)
             assertTrue("Expected custom version in module.prop, got: $prop", prop.contains("version=2.0.6.5"))
         }
+    }
+
+    @Test
+    fun smaliDexBaksmaliRoundTripPassesTargetPatcherRepatch() {
+        val a11yStock = """
+            .class public Lcom/android/server/accessibility/AccessibilityManagerService;
+            .super Ljava/lang/Object;
+
+            .method public addClient(Landroid/view/accessibility/IAccessibilityManagerClient;I)J
+                .locals 15
+                iget-object v2, p0, Lcom/android/server/accessibility/AccessibilityManagerService;->mLock:Ljava/lang/Object;
+                monitor-enter v2
+                :try_start_0
+                const-wide/16 v0, 0x1
+                monitor-exit v2
+                :try_end_0
+                .catchall {:try_start_0 .. :try_end_0} :catchall_0
+                return-wide v0
+                :catchall_0
+                move-exception v0
+                monitor-exit v2
+                throw v0
+            .end method
+
+            .method public getEnabledAccessibilityServiceList(II)Ljava/util/List;
+                .locals 2
+                invoke-static {}, Ljava/util/Collections;->emptyList()Ljava/util/List;
+                move-result-object v0
+                return-object v0
+            .end method
+        """.trimIndent() + "\n"
+
+        val a11yPatchedFirst = TargetPatcher.apply("AccessibilityManagerService.smali", a11yStock)
+        assertEquals("a11y first patch failed: ${a11yPatchedFirst.error}", TargetStatus.PATCHED, a11yPatchedFirst.status)
+
+        val systemServerLegacy = """
+            .class public final Lcom/android/server/SystemServer;
+            .super Ljava/lang/Object;
+
+            .method public run()V
+                .locals 1
+                const/4 v0, 0x0
+                invoke-static {}, Landroid/security/kaorios/KaoriosHook;->initSystemServer()V
+                if-nez v0, :cond_loop
+                return-void
+                :cond_loop
+                invoke-static {}, Landroid/os/Looper;->loop()V
+                return-void
+            .end method
+        """.trimIndent() + "\n"
+
+        val nvcLegacyBool = """
+            .class public Landroid/provider/Settings${'$'}NameValueCache;
+            .super Ljava/lang/Object;
+
+            .method public getStringForUser(Landroid/content/ContentResolver;Ljava/lang/String;I)Ljava/lang/String;
+                .locals 2
+                invoke-static {p1, p2, p3}, Landroid/security/kaorios/KaoriosHook;->shouldHideDevStatusFromNameValueCache(Landroid/content/ContentResolver;Ljava/lang/String;I)Z
+                move-result v0
+                if-eqz v0, :cond_stock
+                const-string v0, "0"
+                return-object v0
+                :cond_stock
+                const-string v0, "ok"
+                return-object v0
+            .end method
+        """.trimIndent() + "\n"
+
+        var rtSeq = 0
+        fun roundTrip(relPath: String, smaliContent: String): String {
+            val tag = "${++rtSeq}_${relPath.hashCode().toUInt().toString(16)}"
+            val srcDir = tmp.newFolder("rt_src_$tag")
+            val srcFile = File(srcDir, relPath).apply { parentFile?.mkdirs(); writeText(smaliContent, Charsets.UTF_8) }
+            assertTrue(srcFile.isFile)
+            val dexFile = File(tmp.root, "rt_$tag.dex")
+            Smali.assembleToFile(srcDir, DexIo.DEFAULT_DEX_VERSION, dexFile)
+            val outDir = tmp.newFolder("rt_out_$tag")
+            val loaded = DexIo.load(dexFile)
+            runBlocking { Baksmali.decompile(loaded, outDir) }
+            return File(outDir, relPath).readText(Charsets.UTF_8)
+        }
+
+        // 1) Already-patched AccessibilityManagerService round-tripped through baksmali must stay ALREADY_PATCHED.
+        val a11yRoundTripped = roundTrip(
+            "com/android/server/accessibility/AccessibilityManagerService.smali",
+            a11yPatchedFirst.content
+        )
+        val a11yRepatch = TargetPatcher.apply("AccessibilityManagerService.smali", a11yRoundTripped)
+        assertEquals("a11y repatch after baksmali failed: ${a11yRepatch.error}", TargetStatus.ALREADY_PATCHED, a11yRepatch.status)
+
+        // 2) Legacy misplaced SystemServer.initSystemServer() round-tripped through baksmali must relocate cleanly.
+        val ssRoundTripped = roundTrip("com/android/server/SystemServer.smali", systemServerLegacy)
+        val ssUpgraded = TargetPatcher.apply("SystemServer.smali", ssRoundTripped)
+        assertEquals("SystemServer upgrade failed: ${ssUpgraded.error}", TargetStatus.PATCHED, ssUpgraded.status)
+        val ssAgain = roundTrip("com/android/server/SystemServer.smali", ssUpgraded.content)
+        val ssIdem = TargetPatcher.apply("SystemServer.smali", ssAgain)
+        assertEquals("SystemServer repatch failed: ${ssIdem.error}", TargetStatus.ALREADY_PATCHED, ssIdem.status)
+
+        // 3) Legacy boolean NameValueCache round-tripped through baksmali must upgrade to String hook.
+        val nvcRoundTripped = roundTrip("android/provider/Settings\$NameValueCache.smali", nvcLegacyBool)
+        val nvcUpgraded = TargetPatcher.apply("Settings\$NameValueCache.smali", nvcRoundTripped)
+        assertEquals("NameValueCache upgrade failed: ${nvcUpgraded.error}", TargetStatus.PATCHED, nvcUpgraded.status)
+        val nvcAgain = roundTrip("android/provider/Settings\$NameValueCache.smali", nvcUpgraded.content)
+        val nvcIdem = TargetPatcher.apply("Settings\$NameValueCache.smali", nvcAgain)
+        assertEquals("NameValueCache repatch failed: ${nvcIdem.error}", TargetStatus.ALREADY_PATCHED, nvcIdem.status)
     }
 }
