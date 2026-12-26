@@ -21,8 +21,8 @@ import java.nio.file.Files
  */
 object KaoriosPayloadAssets {
 
-    const val OFFLINE_TAG = "v2.0.6.4-g2d136e7"
-    const val OFFLINE_FRAMEWORK_COMMIT = "2d136e7"
+    const val OFFLINE_TAG = "v2.0.6.4-g5eac6b4"
+    const val OFFLINE_FRAMEWORK_COMMIT = "5eac6b4"
     const val DEX_ASSET_PATH = "kaorios-payload/classes.dex"
     private const val CUSTOM_BACKEND_DIR = "custom-backend-payload"
 
