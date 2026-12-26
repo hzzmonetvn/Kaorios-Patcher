@@ -1,6 +1,10 @@
 package com.kaorios.patcher.ui.screen.settings
 
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -52,7 +56,10 @@ import com.kaorios.patcher.data.settings.EditorPrefs
 import com.kaorios.patcher.domain.actions.KaoriosPayloadAssets
 import com.kaorios.patcher.mcp.McpServerController
 import com.kaorios.patcher.mcp.McpSetupHelper
+import com.kaorios.patcher.util.FileIo
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -60,6 +67,39 @@ fun SettingsScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val snapshot by remember { EditorPrefs.flow(ctx) }.collectAsState(initial = EditorPrefs.Snapshot())
+    var customBackend by remember { mutableStateOf(KaoriosPayloadAssets.getCustomBackendMetadata(ctx)) }
+    var backendImportError by remember { mutableStateOf<String?>(null) }
+    var importingBackend by remember { mutableStateOf(false) }
+
+    val backendZipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                importingBackend = true
+                backendImportError = null
+                try {
+                    val displayName = FileIo.queryDisplayName(ctx.contentResolver, uri)
+                        ?: uri.lastPathSegment?.substringAfterLast('/')
+                        ?: "backend.zip"
+                    val meta = withContext(Dispatchers.IO) {
+                        KaoriosPayloadAssets.importBackendZip(ctx, uri, displayName)
+                    }
+                    customBackend = meta
+                    Toast.makeText(
+                        ctx,
+                        ctx.getString(R.string.payload_backend_imported_toast_fmt, meta.summaryLabel()),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } catch (t: Throwable) {
+                    backendImportError = ctx.getString(
+                        R.string.payload_backend_import_failed_fmt,
+                        t.message ?: t.javaClass.simpleName
+                    )
+                } finally {
+                    importingBackend = false
+                }
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -335,6 +375,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
             )
             Spacer(Modifier.size(4.dp))
+            val activeMeta = customBackend
             Text(
                 stringResource(
                     R.string.settings_about_payload_fmt,
@@ -344,6 +385,66 @@ fun SettingsScreen(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (activeMeta != null) {
+                Spacer(Modifier.size(4.dp))
+                Text(
+                    stringResource(
+                        R.string.payload_backend_custom_fmt,
+                        activeMeta.displayTag(KaoriosPayloadAssets.OFFLINE_TAG),
+                        activeMeta.summaryLabel()
+                    ),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Spacer(Modifier.size(6.dp))
+            Text(
+                stringResource(R.string.payload_backend_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.size(8.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { backendZipPicker.launch(arrayOf("*/*")) },
+                    enabled = !importingBackend,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(stringResource(R.string.payload_backend_import), maxLines = 1)
+                }
+                if (activeMeta != null) {
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                withContext(Dispatchers.IO) {
+                                    KaoriosPayloadAssets.clearCustomBackend(ctx)
+                                }
+                                customBackend = null
+                                backendImportError = null
+                                Toast.makeText(
+                                    ctx,
+                                    ctx.getString(R.string.payload_backend_reset_toast),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
+                        enabled = !importingBackend
+                    ) {
+                        Text(stringResource(R.string.payload_backend_reset), maxLines = 1)
+                    }
+                }
+            }
+            backendImportError?.let { msg ->
+                Spacer(Modifier.size(4.dp))
+                Text(
+                    msg,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
         }
     }
 }

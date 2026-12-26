@@ -57,8 +57,9 @@ object AutoPatchExecutor {
                 ActionsRegistry.all.firstOrNull { it.script.id == id }
                     ?: error("Unknown script id '$id' in auto-patch plan")
             }
-            Toolbox206Config.update(KaoriosPayloadAssets.OFFLINE_TAG)
-            UpdateKaoriosDexConfig.update(KaoriosPayloadAssets.OFFLINE_TAG)
+            val activeTag = KaoriosPayloadAssets.activeTag(ctx)
+            Toolbox206Config.update(activeTag)
+            UpdateKaoriosDexConfig.update(activeTag)
 
             val ordered = ActionsRegistry.sortForExecution(selected)
             LogSink.section("AutoPatch", "run ${ordered.size} script(s) · mode=$mode: ${ordered.joinToString { it.script.id }}")

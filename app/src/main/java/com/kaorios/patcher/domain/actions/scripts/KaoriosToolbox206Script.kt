@@ -152,7 +152,7 @@ object KaoriosToolbox206Script : ActionScript {
             LogSink.w("Actions", "Toolbox dex: no framework root — skipping import")
             return
         }
-        val tag = Toolbox206Config.currentTag.ifBlank { KaoriosPayloadAssets.OFFLINE_TAG }
+        val tag = Toolbox206Config.currentTag.ifBlank { KaoriosPayloadAssets.activeTag(ctx) }
         progress("Extracting offline dex payload ($tag)…")
         LogSink.detail("Actions", "Toolbox offline dex · $tag")
 

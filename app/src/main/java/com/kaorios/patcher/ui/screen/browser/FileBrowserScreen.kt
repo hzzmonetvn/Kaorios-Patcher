@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -93,6 +94,7 @@ import com.kaorios.patcher.domain.actions.AutoPatchPlan
 import com.kaorios.patcher.domain.model.WorkMode
 import com.kaorios.patcher.domain.usecase.BuildUseCase
 import com.kaorios.patcher.ui.component.AndroidVersionSelector
+import com.kaorios.patcher.ui.component.ErrorLogShareRow
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -127,6 +129,7 @@ fun FileBrowserScreen(
     var pendingQuery by remember { mutableStateOf("") }
     var importTargetRoot by remember { mutableStateOf<File?>(null) }
     var uploadingLog by remember { mutableStateOf(false) }
+    var errorDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     val editorPrefs by EditorPrefs.flow(ctx).collectAsState(initial = EditorPrefs.Snapshot())
 
     var pendingBuildKind by remember { mutableStateOf<BuildUseCase.BuildKind?>(null) }
@@ -137,7 +140,8 @@ fun FileBrowserScreen(
         if (actionState.running) return@LaunchedEffect
         val err = actionState.error
         if (err != null) {
-            snackbar.showSnackbar(ctx.getString(R.string.actions_error_fmt, err))
+            errorDialog = ctx.getString(R.string.error_patch_failed_title) to
+                ctx.getString(R.string.actions_error_fmt, err)
             vm.consumeActionResults()
         } else if (actionState.results.isNotEmpty()) {
             val okCount = actionState.results.count { it.ok }
@@ -209,7 +213,8 @@ fun FileBrowserScreen(
     LaunchedEffect(state.buildDone, state.buildError) {
         state.buildDone?.let { snackbar.showSnackbar(it); vm.consumeBuildNotice() }
         state.buildError?.let {
-            snackbar.showSnackbar(ctx.getString(R.string.build_fail_fmt, it))
+            errorDialog = ctx.getString(R.string.error_build_failed_title) to
+                ctx.getString(R.string.build_fail_fmt, it)
             vm.consumeBuildNotice()
         }
     }
@@ -618,6 +623,33 @@ fun FileBrowserScreen(
             confirmButton = {
                 TextButton(onClick = { showImportRootPicker = false }) {
                     Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
+    errorDialog?.let { (title, message) ->
+        AlertDialog(
+            onDismissRequest = { errorDialog = null },
+            title = { Text(title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier
+                            .heightIn(max = 260.dp)
+                            .verticalScroll(rememberScrollState())
+                    )
+                    ErrorLogShareRow(
+                        logPasteProvider = editorPrefs.logPasteProvider,
+                        resetKey = message
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { errorDialog = null }) {
+                    Text(stringResource(R.string.action_close))
                 }
             }
         )

@@ -13,10 +13,14 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import java.io.BufferedWriter
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
+import java.io.IOException
+import java.io.OutputStream
 import java.io.OutputStreamWriter
 import java.nio.file.Files
 import java.nio.file.Path
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -115,29 +119,126 @@ object Baksmali {
         return outFile
     }
 
+    internal fun safeFallbackFileName(rawType: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(rawType.toByteArray(Charsets.UTF_8))
+        val hex = StringBuilder(16)
+        val alphabet = "0123456789abcdef"
+        for (i in 0 until 8) {
+            val v = digest[i].toInt() and 0xFF
+            hex.append(alphabet[v ushr 4])
+            hex.append(alphabet[v and 0x0F])
+        }
+        return "_cls_$hex.smali"
+    }
+
+    internal fun isPathRejectedError(e: Throwable): Boolean {
+        var cur: Throwable? = e
+        var depth = 0
+        while (cur != null && depth < 6) {
+            val msg = cur.message.orEmpty()
+            val lower = msg.lowercase()
+            if (lower.contains("enoent") ||
+                lower.contains("no such file or directory") ||
+                lower.contains("filename, directory name, or volume label syntax") ||
+                lower.contains("cannot find the path specified") ||
+                msg.startsWith("Failed to create directory:")
+            ) {
+                return true
+            }
+            cur = cur.cause
+            depth++
+        }
+        return false
+    }
+
+    internal fun openSmaliOutputStream(
+        rawType: String,
+        outRoot: File,
+        rootPath: Path,
+        openFile: (File) -> OutputStream = { FileOutputStream(it) }
+    ): Pair<File, OutputStream> {
+        val outFile = resolveClassOutputFile(rawType, outRoot, rootPath)
+        val parent = outFile.parentFile
+        if (parent != null) {
+            val parentCanonical = parent.canonicalFile.toPath().normalize()
+            require(parentCanonical.startsWith(rootPath)) {
+                "Refusing to create directory outside output root: $rawType"
+            }
+        }
+
+        // Luôn tạo thư mục đích trước khi mở file; retry 1 lần khi gặp race song song.
+        val firstErr = try {
+            parent?.let { FileIo.ensureDir(it) }
+            return outFile to openFile(outFile)
+        } catch (e: IOException) {
+            e
+        }
+
+        try {
+            parent?.let { FileIo.ensureDir(it) }
+            return outFile to openFile(outFile)
+        } catch (_: IOException) {
+        }
+
+        if (!isPathRejectedError(firstErr)) throw firstErr
+
+        val safeName = safeFallbackFileName(rawType)
+        // Fallback 1: giữ cùng package dir với tên file hash (tránh filter đường dẫn chứa chuỗi như "xposed").
+        if (parent != null && runCatching { FileIo.ensureDir(parent) }.isSuccess && parent.isDirectory) {
+            val safeInParent = File(parent, safeName)
+            val safeParentCanonical = safeInParent.canonicalFile.toPath().normalize()
+            require(safeParentCanonical.startsWith(rootPath) && safeParentCanonical != rootPath) {
+                "Refusing to write smali outside output root: $rawType"
+            }
+            require(!Files.isSymbolicLink(safeInParent.toPath())) {
+                "Refusing to write smali through symbolic link: $rawType"
+            }
+            try {
+                val stream = openFile(safeInParent)
+                LogSink.w(
+                    "Baksmali",
+                    "Path rejected (${outFile.name}: ${firstErr.message}); writing $rawType to ${safeInParent.relativeTo(outRoot).invariantSeparatorsPath}"
+                )
+                return safeInParent to stream
+            } catch (_: IOException) {
+            }
+        }
+
+        // Fallback 2: thư mục outRoot/_escaped/ khi chính parent dir bị từ chối.
+        val escapedDir = FileIo.ensureDir(File(outRoot, "_escaped"))
+        val safeInRoot = File(escapedDir, safeName)
+        val safeRootCanonical = safeInRoot.canonicalFile.toPath().normalize()
+        require(safeRootCanonical.startsWith(rootPath) && safeRootCanonical != rootPath) {
+            "Refusing to write smali outside output root: $rawType"
+        }
+        require(!Files.isSymbolicLink(safeInRoot.toPath())) {
+            "Refusing to write smali through symbolic link: $rawType"
+        }
+        val stream = openFile(safeInRoot)
+        LogSink.w(
+            "Baksmali",
+            "Parent path rejected (${outFile.relativeTo(outRoot).invariantSeparatorsPath}: ${firstErr.message}); writing $rawType to _escaped/$safeName"
+        )
+        return safeInRoot to stream
+    }
+
     private fun writeClass(
         classDef: ClassDef,
         outRoot: File,
         rootPath: Path,
         options: BaksmaliOptions
     ) {
-        val outFile = resolveClassOutputFile(classDef.type, outRoot, rootPath)
-        // Luôn mkdirs() trước khi mở file. Trước đây cache theo parent + worker song song
-        // gây race: thread khác thấy path đã trong set nên bỏ mkdir trong khi thread đầu
-        // chưa kịp tạo xong → FileNotFoundException (ENOENT).
-        outFile.parentFile?.let { parent ->
-            val parentCanonical = parent.canonicalFile.toPath().normalize()
-            require(parentCanonical.startsWith(rootPath)) {
-                "Refusing to create directory outside output root: ${classDef.type}"
+        val (writtenFile, stream) = openSmaliOutputStream(classDef.type, outRoot, rootPath)
+        try {
+            // Stream thẳng xuống file qua BufferedWriter — không dựng string 500KB-5MB tạm trong RAM.
+            BufferedWriter(OutputStreamWriter(stream, Charsets.UTF_8), 64 * 1024).use { bw ->
+                BaksmaliWriter(bw).use { baks ->
+                    ClassDefinition(options, classDef).writeTo(baks)
+                }
             }
-            FileIo.ensureDir(parent)
-        }
-
-        // Stream thẳng xuống file qua BufferedWriter — không dựng string 500KB-5MB tạm trong RAM.
-        BufferedWriter(OutputStreamWriter(FileOutputStream(outFile), Charsets.UTF_8), 64 * 1024).use { bw ->
-            BaksmaliWriter(bw).use { baks ->
-                ClassDefinition(options, classDef).writeTo(baks)
-            }
+        } catch (t: Throwable) {
+            runCatching { Files.deleteIfExists(writtenFile.toPath()) }
+            throw t
         }
     }
 }

@@ -10,6 +10,7 @@ import com.kaorios.patcher.data.log.LogSink
 import com.kaorios.patcher.data.workspace.DexEditedStore
 import com.kaorios.patcher.domain.actions.ActionScript
 import com.kaorios.patcher.domain.actions.AutoPatchPlan
+import com.kaorios.patcher.domain.actions.BackendBundle
 import com.kaorios.patcher.domain.actions.ClassesCleanup
 import com.kaorios.patcher.domain.actions.PatchMode
 import com.kaorios.patcher.domain.actions.ScriptOp
@@ -38,6 +39,7 @@ data class PatchOptions(
     val androidVersionOrSdk: Int,
     val outDir: File,
     val buildModule: Boolean = false,
+    val backendZip: File? = null,
     val moduleTag: String? = null,
     val hideDev: Boolean = true,
     val hideApp: Boolean = true,
@@ -555,12 +557,24 @@ object CliRunner {
     fun runPatch(opts: PatchOptions) {
         val sdkInt = AutoPatchPlan.normalizeAndroidVersionToSdk(opts.androidVersionOrSdk)
         val mode = AutoPatchPlan.autoPatchModeFor(sdkInt)
-        val tag = opts.moduleTag?.takeIf { it.isNotBlank() } ?: PayloadMeta.OFFLINE_TAG
         FileIo.ensureDir(opts.outDir)
 
         val workDir = Files.createTempDirectory("kaorios-patcher-cli-").toFile()
-        LogSink.i("CLI", "workDir=${workDir.absolutePath} sdk=$sdkInt mode=$mode tag=$tag (fw=${PayloadMeta.OFFLINE_FRAMEWORK_COMMIT})")
         try {
+            val customBackend = opts.backendZip?.let { zip ->
+                val extracted = BackendBundle.inspectAndExtract(zip, File(workDir, ".backend_override"))
+                LogSink.i(
+                    "CLI",
+                    "Loaded custom backend ZIP '${zip.name}' (${extracted.metadata.summaryLabel()}, tag=${extracted.metadata.displayTag(PayloadMeta.OFFLINE_TAG)})"
+                )
+                extracted
+            }
+            val tag = opts.moduleTag?.takeIf { it.isNotBlank() }
+                ?: BackendBundle.resolveEffectiveTag(customBackend?.metadata, PayloadMeta.OFFLINE_TAG)
+            val fwCommit = customBackend?.metadata?.commit?.takeIf { it.isNotBlank() }
+                ?: PayloadMeta.OFFLINE_FRAMEWORK_COMMIT
+            LogSink.i("CLI", "workDir=${workDir.absolutePath} sdk=$sdkInt mode=$mode tag=$tag (fw=$fwCommit)")
+
             val (fwJarDir, fwDexDir) = prepareSlot(workDir, "framework", opts.frameworkJar)
             val (svJarDir, svDexDir) = prepareSlot(workDir, "services", opts.servicesJar)
             val roots = listOf(fwDexDir, svDexDir)
@@ -607,13 +621,18 @@ object CliRunner {
                     }
                 }
                 runScript(toolbox206Script, workDir, roots, PatchMode.ORIGINAL)
-                val payloadDex = CliAssets.extractResourceToFile(
+                val customDex = customBackend?.dexFile
+                val payloadDex = customDex ?: CliAssets.extractResourceToFile(
                     CliAssets.DEX_RESOURCE,
                     File(workDir, ".payload_cache/kaorios_classes.dex")
                 )
                 pruneFoldersByName(roots, FORBIDDEN_FOLDERS)
                 val imported = importVerbatimPayloadDex(fwDexDir, fwJarDir, payloadDex)
-                LogSink.i("CLI", "Imported offline payload DEX → $imported ($tag)")
+                if (customDex != null) {
+                    LogSink.i("CLI", "Imported custom backend DEX -> $imported ($tag)")
+                } else {
+                    LogSink.i("CLI", "Imported offline payload DEX → $imported ($tag)")
+                }
                 verifyToolboxAndPayload(roots, File(fwDexDir, imported))
 
                 if (opts.hideDev) runScript(HideDevOptionsScript, workDir, roots, mode)
@@ -655,7 +674,15 @@ object CliRunner {
             if (opts.buildModule) {
                 val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
                 val modZip = File(opts.outDir, "kaoriostoolbox_${tag.replace('/', '_')}_$ts.zip")
-                CliAssets.writeModuleZip(modZip, listOf(fwOut, svOut), tag)
+                CliAssets.writeModuleZip(
+                    outZip = modZip,
+                    newJars = listOf(fwOut, svOut),
+                    tag = tag,
+                    readNativeLibAsset = { rel ->
+                        customBackend?.nativeLibs?.get(rel)?.readBytes()
+                            ?: CliAssets.readResource("kaorios-payload/$rel")
+                    }
+                )
                 println("module.zip    -> ${modZip.absolutePath} (${modZip.length()} B)")
             }
         } finally {

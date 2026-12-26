@@ -49,7 +49,7 @@ object UpdateKaoriosDexScript : ActionScript {
     ) {
         val frameworkRoot = roots.firstOrNull { it.name.startsWith("framework") }
             ?: error("Update Kaorios Dex requires framework root in workspace")
-        val tag = UpdateKaoriosDexConfig.currentTag.ifBlank { KaoriosPayloadAssets.OFFLINE_TAG }
+        val tag = UpdateKaoriosDexConfig.currentTag.ifBlank { KaoriosPayloadAssets.activeTag(ctx) }
         progress("Extracting offline dex payload ($tag)…")
         LogSink.detail("UpdateKaoriosDex", "offline dex · $tag")
 

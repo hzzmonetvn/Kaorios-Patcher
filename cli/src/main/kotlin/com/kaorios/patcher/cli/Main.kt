@@ -13,6 +13,7 @@ private fun printUsage() {
           kaorios-patcher version
           kaorios-patcher patch --framework <jar> --services <jar> --android <12..17|sdk> --out <dir> [options]
             --module                Also pack flashable Magisk/KSU/APatch module ZIP (4-ABI libkaoripif.so)
+            --backend <zip>         Override bundled classes.dex and/or libkaoripif.so from a backend ZIP
             --tag <ver>             Override module version tag (default: ${PayloadMeta.OFFLINE_TAG})
             --no-hide-dev           Skip HideDevOptions hooks
             --no-hide-app           Skip HideApp hooks
@@ -137,6 +138,7 @@ fun main(rawArgs: Array<String>) {
                         ?: error("--android <12..17|sdk> is required"),
                     outDir = File(kv["out"] ?: error("--out is required")),
                     buildModule = "module" in flags,
+                    backendZip = kv["backend"]?.let(::File),
                     moduleTag = kv["tag"],
                     hideDev = "no-hide-dev" !in flags,
                     hideApp = "no-hide-app" !in flags,

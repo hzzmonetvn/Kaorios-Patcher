@@ -370,7 +370,7 @@ class BuildUseCase(private val ctx: Context) {
                 expectedMimeBySlot["framework"].orEmpty()
             )
             progress(ctx.getString(R.string.build_progress_resolve_module_tag))
-            val tag = ActionState.preferredModuleTag(workDir) ?: KaoriosPayloadAssets.OFFLINE_TAG
+            val tag = ActionState.preferredModuleTag(workDir) ?: KaoriosPayloadAssets.activeTag(ctx)
             LogSink.detail("Build", "module zip version: $tag")
 
             var downloadedApk: File? = null
@@ -455,7 +455,7 @@ class BuildUseCase(private val ctx: Context) {
             newJars = newJars,
             tag = tag,
             readTemplateAsset = { name -> ctx.assets.open("module-template/$name").use { it.readBytes() } },
-            readNativeLibAsset = { relPath -> ctx.assets.open("kaorios-payload/$relPath").use { it.readBytes() } },
+            readNativeLibAsset = { relPath -> KaoriosPayloadAssets.readNativeLibBytes(ctx, relPath) },
             toolboxApk = toolboxApk
         )
         return outZip

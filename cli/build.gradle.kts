@@ -47,6 +47,7 @@ val syncSharedJvmSources by tasks.registering(Sync::class) {
             "com/kaorios/patcher/data/workspace/DexEditedStore.kt",
             "com/kaorios/patcher/domain/model/DexEditedEntry.kt",
             "com/kaorios/patcher/domain/actions/AutoPatchPlan.kt",
+            "com/kaorios/patcher/domain/actions/BackendBundle.kt",
             "com/kaorios/patcher/domain/actions/ClassesCleanup.kt",
             "com/kaorios/patcher/domain/actions/PatchMode.kt",
             "com/kaorios/patcher/domain/actions/SmaliEngine.kt",

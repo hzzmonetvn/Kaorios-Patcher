@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
@@ -65,6 +66,20 @@ fun LogViewerScreen(onBack: () -> Unit) {
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = {
+                            val text = LogSink.snapshot().trim()
+                            val msg = if (text.isEmpty()) {
+                                ctx.getString(R.string.log_empty)
+                            } else {
+                                LogPasteUploader.copyToClipboard(ctx, "Kaorios Patcher Log", text)
+                                ctx.getString(R.string.log_text_copied)
+                            }
+                            scope.launch { snackbar.showSnackbar(msg) }
+                        }
+                    ) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.cd_copy_log))
+                    }
                     IconButton(
                         enabled = !uploading,
                         onClick = {

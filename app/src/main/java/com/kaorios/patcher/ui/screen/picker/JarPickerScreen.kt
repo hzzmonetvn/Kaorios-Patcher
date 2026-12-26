@@ -28,6 +28,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -61,10 +62,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kaorios.patcher.R
 import com.kaorios.patcher.data.framework.SystemFrameworkReader
 import com.kaorios.patcher.data.settings.EditorPrefs
+import com.kaorios.patcher.domain.actions.KaoriosPayloadAssets
 import com.kaorios.patcher.domain.model.WorkMode
 import com.kaorios.patcher.ui.component.AndroidVersionSelector
+import com.kaorios.patcher.ui.component.ErrorLogShareRow
 import com.kaorios.patcher.util.FileIo
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -89,6 +94,39 @@ fun JarPickerScreen(
     var activeIndex by rememberSaveable { mutableIntStateOf(0) }
     var showSystemPicker by remember { mutableStateOf(false) }
     var systemMissing by remember { mutableStateOf<String?>(null) }
+    var customBackend by remember { mutableStateOf(KaoriosPayloadAssets.getCustomBackendMetadata(ctx)) }
+    var backendImportError by remember { mutableStateOf<String?>(null) }
+    var importingBackend by remember { mutableStateOf(false) }
+
+    val backendZipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                importingBackend = true
+                backendImportError = null
+                try {
+                    val displayName = FileIo.queryDisplayName(ctx.contentResolver, uri)
+                        ?: uri.lastPathSegment?.substringAfterLast('/')
+                        ?: "backend.zip"
+                    val meta = withContext(Dispatchers.IO) {
+                        KaoriosPayloadAssets.importBackendZip(ctx, uri, displayName)
+                    }
+                    customBackend = meta
+                    android.widget.Toast.makeText(
+                        ctx,
+                        ctx.getString(R.string.payload_backend_imported_toast_fmt, meta.summaryLabel()),
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                } catch (t: Throwable) {
+                    backendImportError = ctx.getString(
+                        R.string.payload_backend_import_failed_fmt,
+                        t.message ?: t.javaClass.simpleName
+                    )
+                } finally {
+                    importingBackend = false
+                }
+            }
+        }
+    }
 
     val safPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -278,6 +316,80 @@ fun JarPickerScreen(
                                 )
                             }
                         }
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                        Column(
+                            Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                stringResource(R.string.payload_backend_title),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            val activeMeta = customBackend
+                            Text(
+                                text = if (activeMeta != null) {
+                                    stringResource(
+                                        R.string.payload_backend_custom_fmt,
+                                        activeMeta.displayTag(KaoriosPayloadAssets.OFFLINE_TAG),
+                                        activeMeta.summaryLabel()
+                                    )
+                                } else {
+                                    stringResource(
+                                        R.string.payload_backend_builtin_fmt,
+                                        KaoriosPayloadAssets.OFFLINE_TAG
+                                    )
+                                },
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                color = if (activeMeta != null) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                stringResource(R.string.payload_backend_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { backendZipPicker.launch(arrayOf("*/*")) },
+                                    enabled = !state.running && !importingBackend,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(stringResource(R.string.payload_backend_import), maxLines = 1)
+                                }
+                                if (activeMeta != null) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            scope.launch {
+                                                withContext(Dispatchers.IO) {
+                                                    KaoriosPayloadAssets.clearCustomBackend(ctx)
+                                                }
+                                                customBackend = null
+                                                backendImportError = null
+                                                android.widget.Toast.makeText(
+                                                    ctx,
+                                                    ctx.getString(R.string.payload_backend_reset_toast),
+                                                    android.widget.Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        },
+                                        enabled = !state.running && !importingBackend
+                                    ) {
+                                        Text(stringResource(R.string.payload_backend_reset), maxLines = 1)
+                                    }
+                                }
+                            }
+                            backendImportError?.let { msg ->
+                                Text(
+                                    msg,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -291,7 +403,26 @@ fun JarPickerScreen(
                 )
             }
             state.error?.let { err ->
-                Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            err,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        ErrorLogShareRow(
+                            logPasteProvider = editorPrefs.logPasteProvider,
+                            resetKey = err
+                        )
+                    }
+                }
             }
 
             val allPicked = state.entries.isNotEmpty() && state.entries.all { it.source != null }

@@ -232,8 +232,11 @@ class AndroidMcpBackend(private val ctx: Context) : McpBackend {
         val actionState = wd?.let { ActionState.read(it) }
 
         buildJsonObject {
-            put("offlinePayloadTag", KaoriosPayloadAssets.OFFLINE_TAG)
-            put("offlineFrameworkCommit", KaoriosPayloadAssets.OFFLINE_FRAMEWORK_COMMIT)
+            val activeTag = KaoriosPayloadAssets.activeTag(ctx)
+            val activeCommit = KaoriosPayloadAssets.activeCommit(ctx)
+            put("offlinePayloadTag", activeTag)
+            put("offlineFrameworkCommit", activeCommit)
+            put("customBackendActive", KaoriosPayloadAssets.getCustomBackendMetadata(ctx) != null)
             putJsonObject("device") {
                 put("model", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
                 put("androidRelease", Build.VERSION.RELEASE)
@@ -283,8 +286,8 @@ class AndroidMcpBackend(private val ctx: Context) : McpBackend {
 
     override suspend fun getScriptsCatalog(): String = withContext(Dispatchers.IO) {
         buildJsonObject {
-            put("offlinePayloadTag", KaoriosPayloadAssets.OFFLINE_TAG)
-            put("offlineFrameworkCommit", KaoriosPayloadAssets.OFFLINE_FRAMEWORK_COMMIT)
+            put("offlinePayloadTag", KaoriosPayloadAssets.activeTag(ctx))
+            put("offlineFrameworkCommit", KaoriosPayloadAssets.activeCommit(ctx))
             putJsonArray("scripts") {
                 ActionsRegistry.all.forEach { entry ->
                     add(buildJsonObject {
@@ -312,7 +315,7 @@ class AndroidMcpBackend(private val ctx: Context) : McpBackend {
             appendLine("- Device: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.BRAND}/${Build.DEVICE})")
             appendLine("- Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}), Build: ${Build.DISPLAY}")
             appendLine("- Primary ABI: ${Build.SUPPORTED_ABIS.firstOrNull().orEmpty()}")
-            appendLine("- Offline Payload Tag: `${KaoriosPayloadAssets.OFFLINE_TAG}` (Framework commit `${KaoriosPayloadAssets.OFFLINE_FRAMEWORK_COMMIT}`)")
+            appendLine("- Active Payload Tag: `${KaoriosPayloadAssets.activeTag(ctx)}` (Framework commit `${KaoriosPayloadAssets.activeCommit(ctx)}`)")
             appendLine("- `/system/framework` readable: ${SystemFrameworkReader.isAvailable()}")
             if (wd != null) {
                 appendLine("- Active workspace: `${wd.absolutePath}` (`${detectWorkMode(roots).name}`)")
@@ -672,8 +675,9 @@ class AndroidMcpBackend(private val ctx: Context) : McpBackend {
             require(redivisionLimit in 20000..64000) { "redivisionLimit must be between 20000 and 64000" }
             DexRedivisionScript.saveRedivisionLimit(wd, redivisionLimit)
         }
-        Toolbox206Config.update(KaoriosPayloadAssets.OFFLINE_TAG)
-        UpdateKaoriosDexConfig.update(KaoriosPayloadAssets.OFFLINE_TAG)
+        val activeTag = KaoriosPayloadAssets.activeTag(ctx)
+        Toolbox206Config.update(activeTag)
+        UpdateKaoriosDexConfig.update(activeTag)
 
         val ordered = ActionsRegistry.sortForExecution(selected)
         val runner = ActionRunner(ctx, wd, roots, patchMode = mode)
@@ -900,8 +904,9 @@ class AndroidMcpBackend(private val ctx: Context) : McpBackend {
             ActionsRegistry.all.firstOrNull { it.script.id == id }
                 ?: throw IllegalArgumentException("Unknown script id '$id'. Valid: ${ActionsRegistry.all.joinToString { it.script.id }}")
         }
-        Toolbox206Config.update(KaoriosPayloadAssets.OFFLINE_TAG)
-        UpdateKaoriosDexConfig.update(KaoriosPayloadAssets.OFFLINE_TAG)
+        val activeTag = KaoriosPayloadAssets.activeTag(ctx)
+        Toolbox206Config.update(activeTag)
+        UpdateKaoriosDexConfig.update(activeTag)
 
         val ordered = ActionsRegistry.sortForExecution(selected)
         val runner = ActionRunner(ctx, wd, roots, patchMode = mode)

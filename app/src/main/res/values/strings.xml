@@ -329,4 +329,23 @@
     <string name="auto_patch_progress_title">Auto patching…</string>
     <string name="auto_patch_enable_dex_redivision">Dex Redivision</string>
     <string name="auto_patch_enable_dex_redivision_hint">Rebalances classes*.dex before patching (enable only if hitting the 64K limit; may create extra classesN.dex).</string>
+
+    <!-- ================= Custom Backend Payload ZIP ================= -->
+    <string name="payload_backend_title">Backend payload (DEX + lib)</string>
+    <string name="payload_backend_builtin_fmt">Built-in: %1$s</string>
+    <string name="payload_backend_custom_fmt">Custom: %1$s (%2$s)</string>
+    <string name="payload_backend_import">Import .zip</string>
+    <string name="payload_backend_reset">Reset</string>
+    <string name="payload_backend_hint">Import a backend .zip from CI (classes.dex + libkaoripif.so) to test framework/native updates without rebuilding Patcher.</string>
+    <string name="payload_backend_import_failed_fmt">Invalid backend ZIP: %1$s</string>
+    <string name="payload_backend_imported_toast_fmt">Imported backend: %1$s</string>
+    <string name="payload_backend_reset_toast">Reverted to built-in backend payload</string>
+
+    <!-- ================= Error Log Sharing ================= -->
+    <string name="error_copy_log_link">Copy log link</string>
+    <string name="error_copy_log">Copy log</string>
+    <string name="log_text_copied">Log copied to clipboard</string>
+    <string name="cd_copy_log">Copy log</string>
+    <string name="error_patch_failed_title">Patch failed</string>
+    <string name="error_build_failed_title">Build failed</string>
 </resources>

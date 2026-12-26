@@ -1,7 +1,9 @@
 package com.kaorios.patcher.cli
 
 import com.kaorios.patcher.data.jar.JarDiagnostics
+import com.kaorios.patcher.domain.actions.BackendBundle
 import com.kaorios.patcher.domain.actions.SmaliEngine
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -9,7 +11,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.FileOutputStream
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 
 class CliTest {
 
@@ -150,5 +155,51 @@ class CliTest {
         }
         val slice = SmaliEngine.extractMethod(f, "hashCode()I")!!
         assertFalse(CliRunner.clearInvokeCustomMethod(SmaliEngine.toMutable(slice)))
+    }
+
+    @Test
+    fun writeModuleZipAppliesPartialBackendOverride() {
+        val customArm64 = ByteArray(96) { 0x5A }.apply {
+            this[0] = 0x7F.toByte()
+            this[1] = 'E'.code.toByte()
+            this[2] = 'L'.code.toByte()
+            this[3] = 'F'.code.toByte()
+            this[18] = 183.toByte()
+            this[19] = 0
+        }
+        val backendZip = File(tmp.root, "backend-override.zip")
+        ZipOutputStream(FileOutputStream(backendZip)).use { zos ->
+            zos.putNextEntry(ZipEntry("system/lib64/libkaoripif.so"))
+            zos.write(customArm64)
+            zos.closeEntry()
+            zos.putNextEntry(ZipEntry("backend.properties"))
+            zos.write("version=2.0.6.5-gdeadbee\ncommit=deadbee\n".toByteArray(Charsets.UTF_8))
+            zos.closeEntry()
+        }
+
+        val extracted = BackendBundle.inspectAndExtract(backendZip, File(tmp.root, "backend-extracted"))
+        val tag = BackendBundle.resolveEffectiveTag(extracted.metadata, PayloadMeta.OFFLINE_TAG)
+        assertEquals("v2.0.6.5-gdeadbee", tag)
+
+        val outDir = tmp.newFolder("mod-override")
+        val fw = File(outDir, "framework.jar").apply { writeBytes(ByteArray(64) { 1 }) }
+        val sv = File(outDir, "services.jar").apply { writeBytes(ByteArray(64) { 2 }) }
+        val zip = File(outDir, "mod.zip")
+        CliAssets.writeModuleZip(
+            outZip = zip,
+            newJars = listOf(fw, sv),
+            tag = tag,
+            readNativeLibAsset = { rel ->
+                extracted.nativeLibs[rel]?.readBytes() ?: CliAssets.readResource("kaorios-payload/$rel")
+            }
+        )
+
+        val embeddedArm32 = CliAssets.readResource("kaorios-payload/system/lib/libkaoripif.so")
+        ZipFile(zip).use { zf ->
+            assertArrayEquals(customArm64, zf.getInputStream(zf.getEntry("system/lib64/libkaoripif.so")).readBytes())
+            assertArrayEquals(embeddedArm32, zf.getInputStream(zf.getEntry("system/lib/libkaoripif.so")).readBytes())
+            val prop = zf.getInputStream(zf.getEntry("module.prop")).readBytes().toString(Charsets.UTF_8)
+            assertTrue("Expected custom version in module.prop, got: $prop", prop.contains("version=2.0.6.5"))
+        }
     }
 }

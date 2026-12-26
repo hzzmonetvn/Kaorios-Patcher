@@ -50,7 +50,14 @@ object FileIo {
             }
             return f
         }
-        if (!f.mkdirs() && !f.isDirectory) {
+        try {
+            Files.createDirectories(path)
+        } catch (e: IOException) {
+            if (!f.isDirectory) {
+                throw IOException("Failed to create directory: ${f.absolutePath}", e)
+            }
+        }
+        if (!f.isDirectory) {
             throw IOException("Failed to create directory: ${f.absolutePath}")
         }
         return f

@@ -324,4 +324,23 @@
     <string name="auto_patch_progress_title">Đang tự động patch…</string>
     <string name="auto_patch_enable_dex_redivision">Phân chia lại DEX (Dex Redivision)</string>
     <string name="auto_patch_enable_dex_redivision_hint">Phân phối lại classes*.dex trước khi patch (chỉ bật khi chạm giới hạn 64K; có thể tạo thêm classesN.dex).</string>
+
+    <!-- ================= Custom Backend Payload ZIP ================= -->
+    <string name="payload_backend_title">Gói backend (DEX + lib)</string>
+    <string name="payload_backend_builtin_fmt">Mặc định: %1$s</string>
+    <string name="payload_backend_custom_fmt">Tùy chỉnh: %1$s (%2$s)</string>
+    <string name="payload_backend_import">Nhập .zip</string>
+    <string name="payload_backend_reset">Mặc định</string>
+    <string name="payload_backend_hint">Nhập file .zip backend từ CI (classes.dex + libkaoripif.so) để cập nhật nhanh mà không cần build lại Patcher.</string>
+    <string name="payload_backend_import_failed_fmt">File backend ZIP không hợp lệ: %1$s</string>
+    <string name="payload_backend_imported_toast_fmt">Đã nhập backend: %1$s</string>
+    <string name="payload_backend_reset_toast">Đã về gói backend mặc định</string>
+
+    <!-- ================= Error Log Sharing ================= -->
+    <string name="error_copy_log_link">Chép link log</string>
+    <string name="error_copy_log">Chép log</string>
+    <string name="log_text_copied">Đã chép log vào bộ nhớ tạm</string>
+    <string name="cd_copy_log">Chép log</string>
+    <string name="error_patch_failed_title">Patch thất bại</string>
+    <string name="error_build_failed_title">Build thất bại</string>
 </resources>
