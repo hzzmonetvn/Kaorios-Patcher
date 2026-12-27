@@ -8,6 +8,8 @@ import com.kaorios.patcher.domain.actions.BackendBundle
 import com.kaorios.patcher.domain.actions.SmaliEngine
 import com.kaorios.patcher.domain.actions.smali.TargetPatcher
 import com.kaorios.patcher.domain.actions.smali.TargetStatus
+import com.kaorios.patcher.domain.actions.smali.TreeVerifier
+import com.google.gson.JsonParser
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -312,5 +314,85 @@ class CliTest {
         val nvcAgain = roundTrip("android/provider/Settings\$NameValueCache.smali", nvcUpgraded.content)
         val nvcIdem = TargetPatcher.apply("Settings\$NameValueCache.smali", nvcAgain)
         assertEquals("NameValueCache repatch failed: ${nvcIdem.error}", TargetStatus.ALREADY_PATCHED, nvcIdem.status)
+    }
+
+    @Test
+    fun payloadMetaMatches58e091fAndPassesTreeVerifier() {
+        assertEquals("v2.0.6.4-g58e091f", PayloadMeta.OFFLINE_TAG)
+        assertEquals("58e091f", PayloadMeta.OFFLINE_FRAMEWORK_COMMIT)
+        val extracted = tmp.newFolder("payload-verify")
+        CliAssets.extractAllPayload(extracted)
+        val dex = File(extracted, "classes.dex")
+        val smaliOut = tmp.newFolder("payload-smali")
+        val loaded = DexIo.load(dex)
+        runBlocking { Baksmali.decompile(loaded, smaliOut) }
+        TreeVerifier.verifyPayload(smaliOut)
+    }
+
+    @Test
+    fun writeModuleZipBundlesValidToolboxApkAndRejectsInvalidApk() {
+        val outDir = tmp.newFolder("mod-apk")
+        val fw = File(outDir, "framework.jar").apply { writeBytes(ByteArray(64) { 1 }) }
+        val sv = File(outDir, "services.jar").apply { writeBytes(ByteArray(64) { 2 }) }
+        val validApk = File(outDir, "KaoriosToolbox.apk")
+        ZipOutputStream(FileOutputStream(validApk)).use { zos ->
+            zos.putNextEntry(ZipEntry("AndroidManifest.xml"))
+            zos.write("manifest".toByteArray(Charsets.UTF_8))
+            zos.closeEntry()
+        }
+        val zip = File(outDir, "mod-with-apk.zip")
+        CliAssets.writeModuleZip(zip, listOf(fw, sv), PayloadMeta.OFFLINE_TAG, toolboxApkFile = validApk)
+        ZipFile(zip).use { zf ->
+            val entry = zf.getEntry(CliAssets.TOOLBOX_APK_MODULE_ENTRY)
+            assertTrue("Expected bundled Toolbox APK", entry != null)
+            assertArrayEquals(validApk.readBytes(), zf.getInputStream(entry).readBytes())
+        }
+
+        val badApk = File(outDir, "bad.apk").apply { writeBytes("not-a-zip".toByteArray(Charsets.UTF_8)) }
+        val err = runCatching {
+            CliAssets.writeModuleZip(File(outDir, "fail.zip"), listOf(fw, sv), PayloadMeta.OFFLINE_TAG, toolboxApkFile = badApk)
+        }.exceptionOrNull()
+        assertTrue("Expected IllegalArgumentException for invalid APK", err is IllegalArgumentException)
+    }
+
+    @Test
+    fun inspectAndJsonOutputsAreValid() {
+        val vJson = JsonParser.parseString(CliRunner.formatVersionJson()).asJsonObject
+        assertEquals("v2.0.6.4-g58e091f", vJson.get("payloadTag").asString)
+        assertEquals("58e091f", vJson.get("frameworkCommit").asString)
+
+        val pJson = JsonParser.parseString(CliRunner.inspectPayload(json = true)).asJsonObject
+        assertEquals("payload", pJson.get("kind").asString)
+        assertEquals(5, pJson.getAsJsonArray("files").size())
+
+        val dexOut = tmp.newFolder("inspect-dex")
+        CliAssets.extractResourceToFile(CliAssets.DEX_RESOURCE, File(dexOut, "classes.dex"))
+        val fwJar = File(tmp.root, "fw-inspect.jar")
+        ZipOutputStream(FileOutputStream(fwJar)).use { zos ->
+            zos.putNextEntry(ZipEntry("classes.dex"))
+            zos.write(File(dexOut, "classes.dex").readBytes())
+            zos.closeEntry()
+        }
+        val jJson = JsonParser.parseString(CliRunner.inspectFramework(fwJar, null, json = true)).asJsonObject
+        assertEquals("jars", jJson.get("kind").asString)
+        assertTrue(jJson.getAsJsonObject("framework").get("hasKaoriosHook").asBoolean)
+
+        val (ok, verifyJsonText) = CliRunner.runVerify(fwJar, null, json = true)
+        assertTrue(ok)
+        assertTrue(JsonParser.parseString(verifyJsonText).asJsonObject.get("ok").asBoolean)
+
+        val backendZip = File(tmp.root, "backend-inspect.zip")
+        ZipOutputStream(FileOutputStream(backendZip)).use { zos ->
+            zos.putNextEntry(ZipEntry("classes.dex"))
+            zos.write(File(dexOut, "classes.dex").readBytes())
+            zos.closeEntry()
+            zos.putNextEntry(ZipEntry("backend.properties"))
+            zos.write("version=2.0.6.4-g58e091f\ncommit=58e091f\n".toByteArray(Charsets.UTF_8))
+            zos.closeEntry()
+        }
+        val bJson = JsonParser.parseString(CliRunner.inspectBackend(backendZip, json = true)).asJsonObject
+        assertEquals("backend", bJson.get("kind").asString)
+        assertTrue(bJson.get("hasDex").asBoolean)
+        assertEquals("58e091f", bJson.get("commit").asString)
     }
 }

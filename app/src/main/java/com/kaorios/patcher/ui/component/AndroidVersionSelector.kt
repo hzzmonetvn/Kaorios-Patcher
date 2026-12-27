@@ -1,6 +1,8 @@
 package com.kaorios.patcher.ui.component
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,20 +10,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kaorios.patcher.R
 import com.kaorios.patcher.domain.actions.AutoPatchPlan
+import com.kaorios.patcher.ui.theme.LocalIsPatcherDarkTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * Compact 2×3 Android version selector (12–17).
+ * Compact 2×3 HyperOS squircle Android version selector (12–17).
  * Users only pick their Android version; all hooks, conflict cleanup, and build flags
  * are derived automatically by [AutoPatchPlan].
  */
@@ -34,16 +38,29 @@ fun AndroidVersionSelector(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val scheme = MiuixTheme.colorScheme
+    val dark = LocalIsPatcherDarkTheme.current
     val rows = AutoPatchPlan.SUPPORTED_ANDROID_VERSIONS.chunked(3)
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(
-            text = stringResource(R.string.auto_patch_android_label),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = stringResource(R.string.auto_patch_android_label),
+                style = MiuixTheme.textStyles.headline1.copy(fontWeight = FontWeight.SemiBold),
+                color = scheme.onSurface
+            )
+            PatcherBadge(
+                text = "SDK $detectedSdkInt",
+                containerColor = scheme.primary.copy(alpha = if (dark) 0.20f else 0.10f),
+                contentColor = scheme.primary
+            )
+        }
         rows.forEach { rowVersions ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -51,54 +68,54 @@ fun AndroidVersionSelector(
             ) {
                 rowVersions.forEach { version ->
                     val selected = version == selectedVersion
+                    val shape = RoundedCornerShape(14.dp)
                     val bgColor = when {
-                        selected && enabled -> MaterialTheme.colorScheme.primaryContainer
-                        selected -> MaterialTheme.colorScheme.surfaceVariant
-                        else -> MaterialTheme.colorScheme.surface
+                        selected && enabled -> scheme.primary
+                        selected -> scheme.surfaceVariant
+                        dark -> Color.White.copy(alpha = 0.06f)
+                        else -> Color.Black.copy(alpha = 0.04f)
                     }
                     val contentColor = when {
-                        selected && enabled -> MaterialTheme.colorScheme.onPrimaryContainer
-                        enabled -> MaterialTheme.colorScheme.onSurface
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        selected && enabled -> Color.White
+                        enabled -> scheme.onSurface
+                        else -> scheme.onSurfaceSecondary
                     }
-                    val borderColor = if (selected && enabled) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.outlineVariant
+                    val borderColor = when {
+                        selected && enabled -> scheme.primary
+                        dark -> Color.White.copy(alpha = 0.08f)
+                        else -> Color.Black.copy(alpha = 0.04f)
                     }
-                    Surface(
-                        onClick = { if (enabled) onSelect(version) },
-                        enabled = enabled,
-                        shape = RoundedCornerShape(10.dp),
-                        color = bgColor,
-                        border = BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor),
-                        modifier = Modifier.weight(1f)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(shape)
+                            .background(bgColor, shape)
+                            .border(0.75.dp, borderColor, shape)
+                            .clickable(enabled = enabled) { onSelect(version) }
+                            .padding(vertical = 12.dp, horizontal = 6.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = stringResource(R.string.auto_patch_android_chip_fmt, version),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = contentColor,
-                                maxLines = 1
-                            )
-                        }
+                        Text(
+                            text = stringResource(R.string.auto_patch_android_chip_fmt, version),
+                            style = MiuixTheme.textStyles.footnote1.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = contentColor,
+                            maxLines = 1
+                        )
                     }
                 }
             }
         }
         Text(
             text = autoPatchSummaryText(selectedVersion),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.primary
+            style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+            color = scheme.primary
         )
         Text(
             text = stringResource(R.string.auto_patch_detected_hint_fmt, detectedVersion, detectedSdkInt),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = MiuixTheme.textStyles.footnote2,
+            color = scheme.onSurfaceSecondary
         )
     }
 }

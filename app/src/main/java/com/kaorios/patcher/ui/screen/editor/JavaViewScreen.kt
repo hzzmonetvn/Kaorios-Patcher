@@ -1,30 +1,29 @@
 package com.kaorios.patcher.ui.screen.editor
 
 import android.graphics.Typeface
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -35,8 +34,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.kaorios.patcher.R
@@ -44,6 +44,13 @@ import com.kaorios.patcher.data.log.LogSink
 import com.kaorios.patcher.data.workspace.DexEditedStore
 import com.kaorios.patcher.editor.JavaViewRequest
 import com.kaorios.patcher.editor.Smali2Java
+import com.kaorios.patcher.ui.component.PatcherBackButton
+import com.kaorios.patcher.ui.component.PatcherCard
+import com.kaorios.patcher.ui.component.PatcherDivider
+import com.kaorios.patcher.ui.component.PatcherGutter
+import com.kaorios.patcher.ui.component.PatcherScaffold
+import com.kaorios.patcher.ui.component.PatcherTextField
+import com.kaorios.patcher.ui.component.PatcherTopBarActionButton
 import io.github.rosemoe.sora.langs.textmate.TextMateColorScheme
 import io.github.rosemoe.sora.langs.textmate.registry.ThemeRegistry
 import io.github.rosemoe.sora.widget.CodeEditor
@@ -51,12 +58,11 @@ import io.github.rosemoe.sora.widget.EditorSearcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun JavaViewScreen(filePath: String, onBack: () -> Unit) {
-    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var content by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -64,8 +70,8 @@ fun JavaViewScreen(filePath: String, onBack: () -> Unit) {
     var subtitle by remember { mutableStateOf(initialSubtitle) }
     var showSearchBar by remember { mutableStateOf(false) }
 
-    // Editor instance holder để trigger search từ bên ngoài.
     val editorRef = remember { EditorHolder() }
+    val scheme = MiuixTheme.colorScheme
 
     LaunchedEffect(filePath) {
         scope.launch {
@@ -91,44 +97,61 @@ fun JavaViewScreen(filePath: String, onBack: () -> Unit) {
         }
     }
 
-    Scaffold(
+    PatcherScaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            File(filePath).nameWithoutExtension,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            subtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = { showSearchBar = !showSearchBar },
-                        enabled = content != null
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(scheme.background)
+                    .statusBarsPadding()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PatcherBackButton(onClick = onBack)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 6.dp)
                     ) {
-                        Icon(
-                            Icons.Filled.Search,
-                            contentDescription = stringResource(R.string.cd_search),
-                            tint = if (showSearchBar) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurface
+                        Text(
+                            text = File(filePath).nameWithoutExtension,
+                            style = MiuixTheme.textStyles.headline1.copy(fontWeight = FontWeight.SemiBold),
+                            color = scheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = subtitle,
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = scheme.onSurfaceSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
+                    PatcherTopBarActionButton(
+                        onClick = { showSearchBar = !showSearchBar },
+                        enabled = content != null,
+                        icon = Icons.Filled.Search,
+                        contentDescription = stringResource(R.string.cd_search),
+                        tint = if (showSearchBar) scheme.primary else scheme.onSurface
+                    )
                 }
-            )
+                PatcherDivider()
+            }
         }
     ) { inner ->
-        Column(Modifier.fillMaxSize().padding(inner)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(inner)
+                .navigationBarsPadding()
+                .imePadding()
+        ) {
             when {
                 content != null -> {
                     JavaCodeView(
@@ -137,7 +160,7 @@ fun JavaViewScreen(filePath: String, onBack: () -> Unit) {
                         holder = editorRef
                     )
                     if (showSearchBar) {
-                        HorizontalDivider()
+                        PatcherDivider()
                         JavaSearchBar(
                             onSearch = { q ->
                                 if (q.isNotEmpty()) editorRef.editor?.searcher?.search(
@@ -151,32 +174,44 @@ fun JavaViewScreen(filePath: String, onBack: () -> Unit) {
                     }
                 }
                 error != null -> Column(
-                    Modifier.fillMaxSize().padding(16.dp)
+                    modifier = Modifier.fillMaxSize().padding(PatcherGutter),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        stringResource(R.string.java_view_fail_title),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Text(
-                        error!!,
-                        modifier = Modifier.padding(top = 8.dp),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(
-                        stringResource(R.string.java_view_see_log),
-                        modifier = Modifier.padding(top = 12.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    PatcherCard(contentPadding = PaddingValues(16.dp)) {
+                        Text(
+                            text = stringResource(R.string.java_view_fail_title),
+                            color = scheme.error,
+                            style = MiuixTheme.textStyles.headline1.copy(fontWeight = FontWeight.SemiBold)
+                        )
+                        Text(
+                            text = error!!,
+                            modifier = Modifier.padding(top = 8.dp),
+                            color = scheme.error,
+                            style = MiuixTheme.textStyles.body2
+                        )
+                        Text(
+                            text = stringResource(R.string.java_view_see_log),
+                            modifier = Modifier.padding(top = 12.dp),
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = scheme.onSurfaceSecondary
+                        )
+                    }
                 }
-                else -> Column(
-                    Modifier.fillMaxSize().padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                else -> Box(
+                    modifier = Modifier.fillMaxSize().padding(24.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator()
-                    Text(stringResource(R.string.java_view_loading), Modifier.padding(top = 12.dp))
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(color = scheme.primary)
+                        Text(
+                            text = stringResource(R.string.java_view_loading),
+                            style = MiuixTheme.textStyles.body2,
+                            color = scheme.onSurfaceSecondary
+                        )
+                    }
                 }
             }
         }
@@ -199,7 +234,6 @@ private fun resolveDexVersion(smaliFile: File): Int {
 }
 
 private fun deriveHint(file: File): String {
-    // Từ path: .../classesN/a/b/C.smali → LA/b/C;
     val parts = mutableListOf<String>()
     var cur: File? = file
     while (cur != null) {
@@ -255,36 +289,34 @@ private fun JavaSearchBar(
     onClose: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = {
-                    query = it
-                    onSearch(it)
-                },
-                placeholder = { Text(stringResource(R.string.java_view_search_placeholder), style = MaterialTheme.typography.bodySmall) },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-            )
-            IconButton(onClick = onPrev, enabled = query.isNotEmpty()) {
-                Icon(Icons.Filled.ArrowUpward, contentDescription = "Prev")
-            }
-            IconButton(onClick = onNext, enabled = query.isNotEmpty()) {
-                Icon(Icons.Filled.ArrowDownward, contentDescription = "Next")
-            }
-            IconButton(onClick = onClose) {
-                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_close))
-            }
+    val scheme = MiuixTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(scheme.surface)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        PatcherTextField(
+            value = query,
+            onValueChange = {
+                query = it
+                onSearch(it)
+            },
+            placeholder = stringResource(R.string.java_view_search_placeholder),
+            textStyle = MiuixTheme.textStyles.body2,
+            cornerRadius = 12.dp,
+            modifier = Modifier.weight(1f)
+        )
+        IconButton(onClick = onPrev, enabled = query.isNotEmpty(), modifier = Modifier.size(38.dp)) {
+            Icon(Icons.Filled.ArrowUpward, contentDescription = stringResource(R.string.cd_prev), tint = scheme.onSurface)
+        }
+        IconButton(onClick = onNext, enabled = query.isNotEmpty(), modifier = Modifier.size(38.dp)) {
+            Icon(Icons.Filled.ArrowDownward, contentDescription = stringResource(R.string.cd_next), tint = scheme.onSurface)
+        }
+        IconButton(onClick = onClose, modifier = Modifier.size(38.dp)) {
+            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_close), tint = scheme.onSurface)
         }
     }
-    Spacer(Modifier.size(0.dp))
 }

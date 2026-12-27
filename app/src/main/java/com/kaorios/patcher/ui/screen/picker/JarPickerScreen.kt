@@ -1,44 +1,40 @@
 package com.kaorios.patcher.ui.screen.picker
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -52,10 +48,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -66,12 +64,30 @@ import com.kaorios.patcher.domain.actions.KaoriosPayloadAssets
 import com.kaorios.patcher.domain.model.WorkMode
 import com.kaorios.patcher.ui.component.AndroidVersionSelector
 import com.kaorios.patcher.ui.component.ErrorLogShareRow
+import com.kaorios.patcher.ui.component.PatcherBackButton
+import com.kaorios.patcher.ui.component.PatcherBadge
+import com.kaorios.patcher.ui.component.PatcherCard
+import com.kaorios.patcher.ui.component.PatcherDialog
+import com.kaorios.patcher.ui.component.PatcherDialogActionButton
+import com.kaorios.patcher.ui.component.PatcherDivider
+import com.kaorios.patcher.ui.component.PatcherGutter
+import com.kaorios.patcher.ui.component.PatcherIconBadge
+import com.kaorios.patcher.ui.component.PatcherPrimaryButton
+import com.kaorios.patcher.ui.component.PatcherScaffold
+import com.kaorios.patcher.ui.component.PatcherSecondaryButton
+import com.kaorios.patcher.ui.component.PatcherSectionTitle
+import com.kaorios.patcher.ui.component.PatcherSwitchRow
+import com.kaorios.patcher.ui.component.PatcherTextField
+import com.kaorios.patcher.ui.component.PatcherTopBar
+import com.kaorios.patcher.ui.theme.HyperGreen
+import com.kaorios.patcher.ui.theme.LocalIsPatcherDarkTheme
 import com.kaorios.patcher.util.FileIo
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun JarPickerScreen(
     mode: WorkMode,
@@ -86,7 +102,6 @@ fun JarPickerScreen(
 
     LaunchedEffect(mode) { vm.setMode(mode) }
 
-    // Cancel running job when user presses back or leaves screen
     DisposableEffect(Unit) {
         onDispose { vm.cancelBuild() }
     }
@@ -111,10 +126,10 @@ fun JarPickerScreen(
                         KaoriosPayloadAssets.importBackendZip(ctx, uri, displayName)
                     }
                     customBackend = meta
-                    android.widget.Toast.makeText(
+                    Toast.makeText(
                         ctx,
                         ctx.getString(R.string.payload_backend_imported_toast_fmt, meta.summaryLabel()),
-                        android.widget.Toast.LENGTH_SHORT
+                        Toast.LENGTH_SHORT
                     ).show()
                 } catch (t: Throwable) {
                     backendImportError = ctx.getString(
@@ -158,304 +173,290 @@ fun JarPickerScreen(
         }
     }
 
-    Scaffold(
+    val scheme = MiuixTheme.colorScheme
+    val dark = LocalIsPatcherDarkTheme.current
+
+    PatcherScaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    val modeName = stringResource(
-                        id = when (mode) {
+            PatcherTopBar(
+                title = stringResource(
+                    R.string.picker_title_fmt,
+                    stringResource(
+                        when (mode) {
                             WorkMode.KAORIOS_PATCHER -> R.string.mode_kaorios_title
                             WorkMode.OTHER_JAR -> R.string.mode_other_title
                         }
                     )
-                    Text(stringResource(R.string.picker_title_fmt, modeName))
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
-                    }
-                }
+                ),
+                navigationIcon = { PatcherBackButton(onClick = onBack) }
             )
         }
     ) { inner ->
         Column(
-            Modifier
+            modifier = Modifier
                 .fillMaxSize()
                 .padding(inner)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(horizontal = PatcherGutter)
+                .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                stringResource(
+                text = stringResource(
                     when (mode) {
                         WorkMode.KAORIOS_PATCHER -> R.string.picker_hint_kaorios_auto
                         WorkMode.OTHER_JAR -> R.string.picker_hint_other
                     }
                 ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MiuixTheme.textStyles.body2,
+                color = scheme.onSurfaceSecondary,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
             )
-            state.entries.forEachIndexed { idx, entry ->
-                PickRow(
-                    label = labelFor(mode, idx, entry.logicalName),
-                    value = entry.displayName,
-                    picked = entry.source != null,
-                    enabled = !state.running,
-                    showSystemPicker = state.systemFrameworkAvailable,
-                    onPickSaf = {
-                        activeIndex = idx
-                        safPicker.launch(arrayOf("application/java-archive", "application/octet-stream", "*/*"))
-                    },
-                    onPickSystem = {
-                        activeIndex = idx
-                        if (mode == WorkMode.KAORIOS_PATCHER) {
-                            val targetName = if (idx == 0) "framework.jar" else "services.jar"
-                            val path = "/system/framework/$targetName"
-                            val f = java.io.File(path)
-                            if (f.isFile && f.canRead()) {
-                                vm.onSystemPicked(idx, path, targetName)
-                            } else {
-                                systemMissing = path
+
+            // Input JARs group
+            Column {
+                PatcherSectionTitle(text = stringResource(R.string.picker_section_inputs))
+                PatcherCard {
+                    state.entries.forEachIndexed { idx, entry ->
+                        if (idx > 0) PatcherDivider(startIndent = 16.dp)
+                        PickRow(
+                            label = labelFor(mode, idx, entry.logicalName),
+                            value = entry.displayName,
+                            picked = entry.source != null,
+                            enabled = !state.running,
+                            showSystemPicker = state.systemFrameworkAvailable,
+                            onPickSaf = {
+                                activeIndex = idx
+                                safPicker.launch(arrayOf("application/java-archive", "application/octet-stream", "*/*"))
+                            },
+                            onPickSystem = {
+                                activeIndex = idx
+                                if (mode == WorkMode.KAORIOS_PATCHER) {
+                                    val targetName = if (idx == 0) "framework.jar" else "services.jar"
+                                    val path = "/system/framework/$targetName"
+                                    val f = File(path)
+                                    if (f.isFile && f.canRead()) {
+                                        vm.onSystemPicked(idx, path, targetName)
+                                    } else {
+                                        systemMissing = path
+                                    }
+                                } else {
+                                    showSystemPicker = true
+                                }
                             }
-                        } else {
-                            showSystemPicker = true
-                        }
+                        )
                     }
-                )
+                }
             }
 
             if (mode == WorkMode.KAORIOS_PATCHER) {
-                ElevatedCard(Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        AndroidVersionSelector(
-                            selectedVersion = state.selectedAndroidVersion,
-                            detectedVersion = state.detectedAndroidVersion,
-                            detectedSdkInt = state.detectedSdkInt,
+                // Options group
+                Column {
+                    PatcherSectionTitle(text = stringResource(R.string.picker_section_options))
+                    PatcherCard {
+                        BoxPadding(horizontal = 16.dp, vertical = 14.dp) {
+                            AndroidVersionSelector(
+                                selectedVersion = state.selectedAndroidVersion,
+                                detectedVersion = state.detectedAndroidVersion,
+                                detectedSdkInt = state.detectedSdkInt,
+                                enabled = !state.running,
+                                onSelect = vm::selectAndroidVersion
+                            )
+                        }
+                        PatcherDivider(startIndent = 16.dp)
+                        PatcherSwitchRow(
+                            title = stringResource(R.string.browser_build_include_toolbox_apk),
+                            subtitle = stringResource(R.string.browser_build_include_toolbox_apk_hint),
+                            checked = editorPrefs.includeToolboxApk,
                             enabled = !state.running,
-                            onSelect = vm::selectAndroidVersion
+                            onCheckedChange = { checked ->
+                                scope.launch { EditorPrefs.update(ctx) { copy(includeToolboxApk = checked) } }
+                            }
                         )
+                        PatcherDivider(startIndent = 16.dp)
+                        PatcherSwitchRow(
+                            title = stringResource(R.string.auto_patch_enable_dex_redivision),
+                            subtitle = stringResource(R.string.auto_patch_enable_dex_redivision_hint),
+                            checked = editorPrefs.enableDexRedivision,
+                            enabled = !state.running,
+                            onCheckedChange = { checked ->
+                                scope.launch { EditorPrefs.update(ctx) { copy(enableDexRedivision = checked) } }
+                            }
+                        )
+                    }
+                }
+
+                // Backend Payload group
+                Column {
+                    PatcherSectionTitle(text = stringResource(R.string.picker_section_payload))
+                    PatcherCard(contentPadding = PaddingValues(16.dp)) {
+                        val activeMeta = customBackend
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = !state.running) {
-                                    val next = !editorPrefs.includeToolboxApk
-                                    scope.launch {
-                                        EditorPrefs.update(ctx) { copy(includeToolboxApk = next) }
-                                    }
-                                }
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.Top
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Checkbox(
-                                checked = editorPrefs.includeToolboxApk,
-                                enabled = !state.running,
-                                onCheckedChange = { checked ->
-                                    scope.launch {
-                                        EditorPrefs.update(ctx) { copy(includeToolboxApk = checked) }
-                                    }
-                                }
+                            PatcherIconBadge(
+                                icon = Icons.Filled.Inventory2,
+                                tint = if (activeMeta != null) scheme.primary else scheme.onSurfaceSecondary,
+                                size = 36.dp,
+                                iconSize = 18.dp,
+                                cornerRadius = 11.dp
                             )
-                            Column(
-                                Modifier
-                                    .weight(1f)
-                                    .padding(start = 4.dp, top = 8.dp)
-                            ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    stringResource(R.string.browser_build_include_toolbox_apk),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium
+                                    text = stringResource(R.string.payload_backend_title),
+                                    style = MiuixTheme.textStyles.headline1.copy(fontWeight = FontWeight.SemiBold),
+                                    color = scheme.onSurface
                                 )
                                 Text(
-                                    stringResource(R.string.browser_build_include_toolbox_apk_hint),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = if (activeMeta != null) {
+                                        stringResource(
+                                            R.string.payload_backend_custom_fmt,
+                                            activeMeta.displayTag(KaoriosPayloadAssets.OFFLINE_TAG),
+                                            activeMeta.summaryLabel()
+                                        )
+                                    } else {
+                                        stringResource(
+                                            R.string.payload_backend_builtin_fmt,
+                                            KaoriosPayloadAssets.OFFLINE_TAG
+                                        )
+                                    },
+                                    style = MiuixTheme.textStyles.footnote2.copy(fontFamily = FontFamily.Monospace),
+                                    color = if (activeMeta != null) scheme.primary else scheme.onSurfaceSecondary
                                 )
                             }
                         }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.payload_backend_hint),
+                            style = MiuixTheme.textStyles.body2,
+                            color = scheme.onSurfaceSecondary
+                        )
+                        Spacer(Modifier.height(10.dp))
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = !state.running) {
-                                    val next = !editorPrefs.enableDexRedivision
-                                    scope.launch {
-                                        EditorPrefs.update(ctx) { copy(enableDexRedivision = next) }
-                                    }
-                                }
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.Top
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Checkbox(
-                                checked = editorPrefs.enableDexRedivision,
-                                enabled = !state.running,
-                                onCheckedChange = { checked ->
-                                    scope.launch {
-                                        EditorPrefs.update(ctx) { copy(enableDexRedivision = checked) }
-                                    }
-                                }
-                            )
-                            Column(
-                                Modifier
-                                    .weight(1f)
-                                    .padding(start = 4.dp, top = 8.dp)
+                            PatcherSecondaryButton(
+                                onClick = { backendZipPicker.launch(arrayOf("*/*")) },
+                                enabled = !state.running && !importingBackend,
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Text(
-                                    stringResource(R.string.auto_patch_enable_dex_redivision),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    stringResource(R.string.auto_patch_enable_dex_redivision_hint),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.payload_backend_import), maxLines = 1)
                             }
-                        }
-                        HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                        Column(
-                            Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                stringResource(R.string.payload_backend_title),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            val activeMeta = customBackend
-                            Text(
-                                text = if (activeMeta != null) {
-                                    stringResource(
-                                        R.string.payload_backend_custom_fmt,
-                                        activeMeta.displayTag(KaoriosPayloadAssets.OFFLINE_TAG),
-                                        activeMeta.summaryLabel()
-                                    )
-                                } else {
-                                    stringResource(
-                                        R.string.payload_backend_builtin_fmt,
-                                        KaoriosPayloadAssets.OFFLINE_TAG
-                                    )
-                                },
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                color = if (activeMeta != null) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                stringResource(R.string.payload_backend_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = { backendZipPicker.launch(arrayOf("*/*")) },
-                                    enabled = !state.running && !importingBackend,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text(stringResource(R.string.payload_backend_import), maxLines = 1)
-                                }
-                                if (activeMeta != null) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            scope.launch {
-                                                withContext(Dispatchers.IO) {
-                                                    KaoriosPayloadAssets.clearCustomBackend(ctx)
-                                                }
-                                                customBackend = null
-                                                backendImportError = null
-                                                android.widget.Toast.makeText(
-                                                    ctx,
-                                                    ctx.getString(R.string.payload_backend_reset_toast),
-                                                    android.widget.Toast.LENGTH_SHORT
-                                                ).show()
+                            if (activeMeta != null) {
+                                PatcherSecondaryButton(
+                                    onClick = {
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) {
+                                                KaoriosPayloadAssets.clearCustomBackend(ctx)
                                             }
-                                        },
-                                        enabled = !state.running && !importingBackend
-                                    ) {
-                                        Text(stringResource(R.string.payload_backend_reset), maxLines = 1)
-                                    }
+                                            customBackend = null
+                                            backendImportError = null
+                                            Toast.makeText(
+                                                ctx,
+                                                ctx.getString(R.string.payload_backend_reset_toast),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    },
+                                    enabled = !state.running && !importingBackend
+                                ) {
+                                    Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.payload_backend_reset), maxLines = 1)
                                 }
                             }
-                            backendImportError?.let { msg ->
-                                Text(
-                                    msg,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            }
+                        }
+                        backendImportError?.let { msg ->
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = msg,
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = scheme.error
+                            )
                         }
                     }
                 }
             }
 
             if (state.running) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text(
-                    if (state.progressTotal > 0) "${state.progressStage} (${state.progressCurrent}/${state.progressTotal})"
-                    else state.progressStage,
-                    style = MaterialTheme.typography.bodySmall
-                )
+                PatcherCard(contentPadding = PaddingValues(16.dp)) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp)),
+                        color = scheme.primary,
+                        trackColor = scheme.primary.copy(alpha = 0.16f)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = if (state.progressTotal > 0) {
+                            "${state.progressStage} (${state.progressCurrent}/${state.progressTotal})"
+                        } else {
+                            state.progressStage
+                        },
+                        style = MiuixTheme.textStyles.body2,
+                        color = scheme.onSurfaceSecondary
+                    )
+                }
             }
+
             state.error?.let { err ->
-                Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth()
+                PatcherCard(
+                    containerColor = if (dark) androidx.compose.ui.graphics.Color(0xFF2B1210)
+                    else androidx.compose.ui.graphics.Color(0xFFFEF2F2),
+                    contentPadding = PaddingValues(14.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            err,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        ErrorLogShareRow(
-                            logPasteProvider = editorPrefs.logPasteProvider,
-                            resetKey = err
-                        )
-                    }
+                    Text(
+                        text = err,
+                        color = scheme.error,
+                        style = MiuixTheme.textStyles.body2
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    ErrorLogShareRow(
+                        logPasteProvider = editorPrefs.logPasteProvider,
+                        resetKey = err
+                    )
                 }
             }
 
             val allPicked = state.entries.isNotEmpty() && state.entries.all { it.source != null }
+            Spacer(Modifier.height(2.dp))
             if (mode == WorkMode.KAORIOS_PATCHER) {
-                Button(
+                PatcherPrimaryButton(
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !state.running && allPicked,
                     onClick = { moduleTreePicker.launch(null) }
                 ) {
-                    Icon(Icons.Filled.AutoFixHigh, contentDescription = null)
-                    Spacer(Modifier.size(8.dp))
+                    Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.auto_patch_action_button))
                 }
-                OutlinedButton(
+                PatcherSecondaryButton(
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !state.running && allPicked,
                     onClick = { vm.start(onReady) }
                 ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                    Spacer(Modifier.size(8.dp))
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.auto_patch_open_workspace_button))
                 }
             } else {
-                Button(
+                PatcherPrimaryButton(
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !state.running && allPicked,
                     onClick = { vm.start(onReady) }
                 ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                    Spacer(Modifier.size(8.dp))
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.picker_start))
                 }
             }
+            Spacer(Modifier.height(18.dp))
         }
     }
 
@@ -470,11 +471,11 @@ fun JarPickerScreen(
         } else {
             success.outputName
         }
-        AlertDialog(
+        PatcherDialog(
             onDismissRequest = vm::consumeAutoPatchSuccess,
             title = { Text(stringResource(R.string.auto_patch_success_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         stringResource(
                             R.string.auto_patch_success_body_fmt,
@@ -484,24 +485,24 @@ fun JarPickerScreen(
                             outputLabel,
                             conflictsLabel
                         ),
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MiuixTheme.textStyles.body1
                     )
                     if (success.retriedWithRemoveHooks) {
                         Text(
                             stringResource(R.string.auto_patch_success_retried),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceSecondary
                         )
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = vm::consumeAutoPatchSuccess) {
+                PatcherDialogActionButton(onClick = vm::consumeAutoPatchSuccess) {
                     Text(stringResource(R.string.action_done))
                 }
             },
             dismissButton = {
-                TextButton(onClick = {
+                PatcherDialogActionButton(onClick = {
                     val wd = success.workDir
                     vm.consumeAutoPatchSuccess()
                     onReady(wd)
@@ -524,24 +525,36 @@ fun JarPickerScreen(
     }
 
     systemMissing?.let { path ->
-        AlertDialog(
+        PatcherDialog(
             onDismissRequest = { systemMissing = null },
             title = { Text(stringResource(R.string.picker_system_missing_title)) },
             text = {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.picker_system_missing_body_fmt, path))
-                    Spacer(Modifier.size(8.dp))
                     Text(
                         stringResource(R.string.picker_system_missing_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceSecondary
                     )
                 }
             },
             confirmButton = {
-                TextButton(onClick = { systemMissing = null }) { Text(stringResource(R.string.action_close)) }
+                PatcherDialogActionButton(onClick = { systemMissing = null }) {
+                    Text(stringResource(R.string.action_close))
+                }
             }
         )
+    }
+}
+
+@Composable
+private fun BoxPadding(
+    horizontal: androidx.compose.ui.unit.Dp,
+    vertical: androidx.compose.ui.unit.Dp,
+    content: @Composable () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = horizontal, vertical = vertical)) {
+        content()
     }
 }
 
@@ -561,46 +574,66 @@ private fun PickRow(
     onPickSaf: () -> Unit,
     onPickSystem: () -> Unit
 ) {
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(12.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.FolderOpen, contentDescription = null)
-                Spacer(Modifier.size(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(label, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        value,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (picked) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+    val scheme = MiuixTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PatcherIconBadge(
+                icon = if (picked) Icons.Filled.CheckCircle else Icons.Filled.FolderOpen,
+                tint = if (picked) HyperGreen else scheme.onSurfaceSecondary,
+                size = 38.dp,
+                iconSize = 19.dp
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = label,
+                    style = MiuixTheme.textStyles.headline1.copy(fontWeight = FontWeight.SemiBold),
+                    color = scheme.onSurface
+                )
+                Text(
+                    text = value,
+                    style = MiuixTheme.textStyles.body2,
+                    color = if (picked) HyperGreen else scheme.onSurfaceSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = onPickSaf,
+            if (picked) {
+                PatcherBadge(
+                    text = "OK",
+                    containerColor = HyperGreen.copy(alpha = 0.14f),
+                    contentColor = HyperGreen
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PatcherSecondaryButton(
+                onClick = onPickSaf,
+                enabled = enabled,
+                cornerRadius = 12.dp,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.picker_source_storage), maxLines = 1)
+            }
+            if (showSystemPicker) {
+                PatcherSecondaryButton(
+                    onClick = onPickSystem,
                     enabled = enabled,
+                    cornerRadius = 12.dp,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.size(6.dp))
-                    Text(stringResource(R.string.picker_source_storage))
-                }
-                if (showSystemPicker) {
-                    OutlinedButton(
-                        onClick = onPickSystem,
-                        enabled = enabled,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Filled.PhoneAndroid, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.size(6.dp))
-                        Text(stringResource(R.string.picker_source_system))
-                    }
+                    Icon(Icons.Filled.PhoneAndroid, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.picker_source_system), maxLines = 1)
                 }
             }
         }
@@ -619,56 +652,62 @@ private fun SystemFrameworkPickerDialog(
         if (query.isBlank()) items
         else items.filter { it.file.name.contains(query, ignoreCase = true) }
     }
-    AlertDialog(
+    PatcherDialog(
         onDismissRequest = onDismiss,
+        scrollableText = false,
         title = { Text(stringResource(R.string.picker_system_dialog_title, items.size)) },
         text = {
-            Column(Modifier.heightIn(min = 200.dp, max = 480.dp)) {
+            Column(
+                modifier = Modifier.heightIn(min = 200.dp, max = 440.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
                     stringResource(R.string.picker_system_dialog_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary
                 )
-                Spacer(Modifier.size(8.dp))
-                androidx.compose.material3.OutlinedTextField(
+                PatcherTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text(stringResource(R.string.picker_system_search)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    placeholder = stringResource(R.string.picker_system_search)
                 )
-                Spacer(Modifier.size(8.dp))
                 if (items.isEmpty()) {
                     Text(
                         stringResource(R.string.picker_system_unreadable),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
+                        color = MiuixTheme.colorScheme.error,
+                        style = MiuixTheme.textStyles.body2
                     )
                 } else {
                     LazyColumn {
                         items(filtered) { entry ->
-                            Surface(
-                                onClick = { onPick(entry) },
-                                modifier = Modifier.fillMaxWidth()
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onPick(entry) }
+                                    .padding(horizontal = 10.dp, vertical = 10.dp)
                             ) {
-                                Column(Modifier.padding(horizontal = 8.dp, vertical = 10.dp)) {
-                                    Text(
-                                        entry.file.name,
-                                        fontFamily = FontFamily.Monospace,
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                    Text(
-                                        "${entry.sizeBytes / 1024} KB",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                                Text(
+                                    entry.file.name,
+                                    fontFamily = FontFamily.Monospace,
+                                    style = MiuixTheme.textStyles.body1,
+                                    color = MiuixTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    "${entry.sizeBytes / 1024} KB",
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = MiuixTheme.colorScheme.onSurfaceSecondary
+                                )
                             }
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } }
+        confirmButton = {
+            PatcherDialogActionButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_close))
+            }
+        }
     )
 }

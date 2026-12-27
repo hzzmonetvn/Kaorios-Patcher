@@ -39,6 +39,7 @@ data class PatchOptions(
     val androidVersionOrSdk: Int,
     val outDir: File,
     val buildModule: Boolean = false,
+    val toolboxApk: File? = null,
     val backendZip: File? = null,
     val moduleTag: String? = null,
     val hideDev: Boolean = true,
@@ -281,38 +282,225 @@ object CliRunner {
         return modifiedFiles
     }
 
-    fun runVerify(frameworkJar: File, servicesJar: File?): Boolean {
+    internal fun jsonEscape(value: String): String = buildString(value.length + 4) {
+        for (ch in value) {
+            when (ch) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                '\b' -> append("\\b")
+                '\u000C' -> append("\\f")
+                else -> if (ch.code < 0x20) {
+                    append("\\u")
+                    append(ch.code.toString(16).padStart(4, '0'))
+                } else {
+                    append(ch)
+                }
+            }
+        }
+    }
+
+    private fun jsonStr(value: String): String = "\"${jsonEscape(value)}\""
+
+    private fun jsonInspectionObject(info: JarDiagnostics.JarInspection): String = buildString {
+        append('{')
+        append("\"fileName\":").append(jsonStr(info.fileName))
+        append(",\"sizeBytes\":").append(info.sizeBytes)
+        append(",\"sha256\":").append(jsonStr(info.sha256))
+        append(",\"totalEntries\":").append(info.totalEntries)
+        append(",\"zipError\":").append(info.zipError?.let(::jsonStr) ?: "null")
+        val markers = info.dexEntries.flatMap { it.markers }.distinct().sorted()
+        val unaligned4B = info.dexEntries.count { it.dataOffset >= 0 && it.mod4 != 0 }
+        val mimeErrors = info.mimeEntries.count { it.error != null }
+        append(",\"dexCount\":").append(info.dexEntries.size)
+        append(",\"unaligned4B\":").append(unaligned4B)
+        append(",\"mimeCount\":").append(info.mimeEntries.size)
+        append(",\"mimeErrors\":").append(mimeErrors)
+        append(",\"hasKaoriosHook\":").append("KaoriosHook" in markers)
+        append(",\"markers\":[")
+        markers.forEachIndexed { idx, m ->
+            if (idx > 0) append(',')
+            append(jsonStr(m))
+        }
+        append("],\"dexEntries\":[")
+        info.dexEntries.forEachIndexed { idx, d ->
+            if (idx > 0) append(',')
+            append('{')
+            append("\"name\":").append(jsonStr(d.name))
+            append(",\"version\":").append(jsonStr(d.dexVersion))
+            append(",\"size\":").append(d.size)
+            append(",\"dataOffset\":").append(d.dataOffset)
+            append(",\"mod4\":").append(d.mod4)
+            append(",\"classes\":").append(d.classCount)
+            append(",\"methods\":").append(d.methodCount)
+            append(",\"fields\":").append(d.fieldCount)
+            append('}')
+        }
+        append("]}")
+    }
+
+    fun formatVersionJson(): String = buildString {
+        append('{')
+        append("\"name\":\"kaorios-patcher\"")
+        append(",\"payloadTag\":").append(jsonStr(PayloadMeta.OFFLINE_TAG))
+        append(",\"frameworkCommit\":").append(jsonStr(PayloadMeta.OFFLINE_FRAMEWORK_COMMIT))
+        append('}')
+    }
+
+    fun inspectPayload(json: Boolean): String {
+        val files = CliAssets.inspectEmbeddedPayload()
+        return if (json) {
+            buildString {
+                append('{')
+                append("\"kind\":\"payload\"")
+                append(",\"payloadTag\":").append(jsonStr(PayloadMeta.OFFLINE_TAG))
+                append(",\"frameworkCommit\":").append(jsonStr(PayloadMeta.OFFLINE_FRAMEWORK_COMMIT))
+                append(",\"files\":[")
+                files.forEachIndexed { idx, f ->
+                    if (idx > 0) append(',')
+                    append('{')
+                    append("\"path\":").append(jsonStr(f.path))
+                    append(",\"kind\":").append(jsonStr(f.kind))
+                    append(",\"detail\":").append(jsonStr(f.detail))
+                    append(",\"sizeBytes\":").append(f.sizeBytes)
+                    append(",\"sha256\":").append(jsonStr(f.sha256))
+                    append('}')
+                }
+                append("]}")
+            }
+        } else {
+            buildString {
+                appendLine("Embedded payload: ${PayloadMeta.OFFLINE_TAG} (fw=${PayloadMeta.OFFLINE_FRAMEWORK_COMMIT})")
+                for (f in files) {
+                    appendLine("  ${f.path}  ${f.sizeBytes} B  ${f.detail}  sha256=${f.sha256}")
+                }
+            }.trimEnd()
+        }
+    }
+
+    fun inspectBackend(zipFile: File, json: Boolean): String {
+        require(zipFile.isFile) { "Backend ZIP not found: ${zipFile.absolutePath}" }
+        val tmpDir = Files.createTempDirectory("kaorios-cli-inspect-").toFile()
+        try {
+            val extracted = BackendBundle.inspectAndExtract(zipFile, tmpDir, zipFile.name)
+            val meta = extracted.metadata
+            val effectiveTag = BackendBundle.resolveEffectiveTag(meta, PayloadMeta.OFFLINE_TAG)
+            val dexHash = extracted.dexFile?.let(CliAssets::sha256Hex)
+            val dexSize = extracted.dexFile?.length() ?: 0L
+            return if (json) {
+                buildString {
+                    append('{')
+                    append("\"kind\":\"backend\"")
+                    append(",\"fileName\":").append(jsonStr(zipFile.name))
+                    append(",\"sizeBytes\":").append(zipFile.length())
+                    append(",\"sha256\":").append(jsonStr(CliAssets.sha256Hex(zipFile)))
+                    append(",\"effectiveTag\":").append(jsonStr(effectiveTag))
+                    append(",\"version\":").append(meta.version?.let(::jsonStr) ?: "null")
+                    append(",\"commit\":").append(meta.commit?.let(::jsonStr) ?: "null")
+                    append(",\"hasDex\":").append(meta.hasDex)
+                    append(",\"dexSizeBytes\":").append(dexSize)
+                    append(",\"dexSha256\":").append(dexHash?.let(::jsonStr) ?: "null")
+                    append(",\"nativeAbis\":[")
+                    meta.nativeAbis.forEachIndexed { idx, abi ->
+                        if (idx > 0) append(',')
+                        append(jsonStr(abi))
+                    }
+                    append("]}")
+                }
+            } else {
+                buildString {
+                    appendLine("Backend ZIP: ${zipFile.name} (${zipFile.length()} B)")
+                    appendLine("  tag=$effectiveTag commit=${meta.commit ?: "-"} summary=${meta.summaryLabel()}")
+                    if (extracted.dexFile != null) {
+                        appendLine("  classes.dex: $dexSize B sha256=$dexHash")
+                    }
+                    for ((rel, file) in extracted.nativeLibs.toSortedMap()) {
+                        appendLine("  $rel: ${file.length()} B sha256=${CliAssets.sha256Hex(file)}")
+                    }
+                }.trimEnd()
+            }
+        } finally {
+            FileIo.deleteRecursively(tmpDir)
+        }
+    }
+
+    fun inspectFramework(frameworkJar: File, servicesJar: File?, json: Boolean): String {
+        require(frameworkJar.isFile) { "framework.jar not found: ${frameworkJar.absolutePath}" }
+        val fw = JarDiagnostics.inspectArchive(frameworkJar, "framework")
+        val sv = servicesJar?.let {
+            require(it.isFile) { "services.jar not found: ${it.absolutePath}" }
+            JarDiagnostics.inspectArchive(it, "services")
+        }
+        return if (json) {
+            buildString {
+                append('{')
+                append("\"kind\":\"jars\"")
+                append(",\"framework\":").append(jsonInspectionObject(fw))
+                append(",\"services\":").append(sv?.let(::jsonInspectionObject) ?: "null")
+                append('}')
+            }
+        } else {
+            buildString {
+                appendLine("framework.jar: ${fw.sizeBytes} B dex=${fw.dexEntries.size} mime=${fw.mimeEntries.size} sha256=${fw.sha256}")
+                appendLine("  markers=${fw.dexEntries.flatMap { it.markers }.distinct().sorted()} unaligned4B=${fw.dexEntries.count { it.dataOffset >= 0 && it.mod4 != 0 }} zipError=${fw.zipError ?: "none"}")
+                if (sv != null) {
+                    appendLine("services.jar: ${sv.sizeBytes} B dex=${sv.dexEntries.size} mime=${sv.mimeEntries.size} sha256=${sv.sha256}")
+                    appendLine("  markers=${sv.dexEntries.flatMap { it.markers }.distinct().sorted()} unaligned4B=${sv.dexEntries.count { it.dataOffset >= 0 && it.mod4 != 0 }} zipError=${sv.zipError ?: "none"}")
+                }
+            }.trimEnd()
+        }
+    }
+
+    fun runVerify(frameworkJar: File, servicesJar: File?, json: Boolean = false): Pair<Boolean, String> {
         var ok = true
         val fw = JarDiagnostics.inspectArchive(frameworkJar, "framework")
-        JarDiagnostics.logInspection("Verify", fw)
+        if (!json) JarDiagnostics.logInspection("Verify", fw)
         if (fw.zipError != null) {
-            LogSink.e("Verify", "framework.jar error: ${fw.zipError}")
+            if (!json) LogSink.e("Verify", "framework.jar error: ${fw.zipError}")
             ok = false
         }
         if (fw.dexEntries.none { "KaoriosHook" in it.markers }) {
-            LogSink.e("Verify", "framework.jar missing KaoriosHook marker")
+            if (!json) LogSink.e("Verify", "framework.jar missing KaoriosHook marker")
             ok = false
         }
         val unalignedFw = fw.dexEntries.count { it.dataOffset >= 0 && it.mod4 != 0 }
-        if (unalignedFw > 0) {
+        if (unalignedFw > 0 && !json) {
             LogSink.w("Verify", "framework.jar has $unalignedFw unaligned .dex entry(s)")
         }
         if (fw.mimeEntries.any { it.error != null }) {
-            LogSink.e("Verify", "framework.jar has unreadable res/*.mime.types entry")
+            if (!json) LogSink.e("Verify", "framework.jar has unreadable res/*.mime.types entry")
             ok = false
         }
-        LogSink.i("Verify", "framework.jar: dex=${fw.dexEntries.size} mime=${fw.mimeEntries.size} unaligned4B=$unalignedFw ok=$ok")
+        if (!json) {
+            LogSink.i("Verify", "framework.jar: dex=${fw.dexEntries.size} mime=${fw.mimeEntries.size} unaligned4B=$unalignedFw ok=$ok")
+        }
+        var sv: JarDiagnostics.JarInspection? = null
         if (servicesJar != null) {
-            val sv = JarDiagnostics.inspectArchive(servicesJar, "services")
-            JarDiagnostics.logInspection("Verify", sv)
+            sv = JarDiagnostics.inspectArchive(servicesJar, "services")
+            if (!json) JarDiagnostics.logInspection("Verify", sv)
             val svOk = sv.zipError == null && sv.dexEntries.any { "KaoriosHook" in it.markers }
             if (!svOk) {
-                LogSink.e("Verify", "services.jar failed check (zipError=${sv.zipError})")
+                if (!json) LogSink.e("Verify", "services.jar failed check (zipError=${sv.zipError})")
                 ok = false
             }
-            LogSink.i("Verify", "services.jar: dex=${sv.dexEntries.size} ok=$svOk")
+            if (!json) {
+                LogSink.i("Verify", "services.jar: dex=${sv.dexEntries.size} ok=$svOk")
+            }
         }
-        return ok
+        val output = if (json) {
+            buildString {
+                append('{')
+                append("\"ok\":").append(ok)
+                append(",\"framework\":").append(jsonInspectionObject(fw))
+                append(",\"services\":").append(sv?.let(::jsonInspectionObject) ?: "null")
+                append('}')
+            }
+        } else {
+            if (ok) "VERIFY PASS" else "VERIFY FAIL"
+        }
+        return ok to output
     }
 
     private fun naturalDexSortKey(name: String): String {
@@ -681,7 +869,8 @@ object CliRunner {
                     readNativeLibAsset = { rel ->
                         customBackend?.nativeLibs?.get(rel)?.readBytes()
                             ?: CliAssets.readResource("kaorios-payload/$rel")
-                    }
+                    },
+                    toolboxApkFile = opts.toolboxApk
                 )
                 println("module.zip    -> ${modZip.absolutePath} (${modZip.length()} B)")
             }

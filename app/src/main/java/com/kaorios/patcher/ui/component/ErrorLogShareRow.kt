@@ -3,6 +3,7 @@ package com.kaorios.patcher.ui.component
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,8 +14,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +31,7 @@ import com.kaorios.patcher.R
 import com.kaorios.patcher.data.log.LogPasteUploader
 import com.kaorios.patcher.data.log.LogSink
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun ErrorLogShareRow(
@@ -50,15 +50,15 @@ fun ErrorLogShareRow(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            OutlinedButton(
+            PatcherSecondaryButton(
                 onClick = {
-                    if (uploading) return@OutlinedButton
+                    if (uploading) return@PatcherSecondaryButton
                     uploading = true
                     scope.launch {
                         val msg = try {
@@ -71,17 +71,23 @@ fun ErrorLogShareRow(
                     }
                 },
                 enabled = !uploading,
+                cornerRadius = 22.dp,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 if (uploading) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MiuixTheme.colorScheme.primary
+                    )
                 } else {
                     Icon(Icons.Filled.Link, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.error_copy_log_link), maxLines = 1)
             }
-            OutlinedButton(
+            PatcherSecondaryButton(
                 onClick = {
                     val text = LogSink.snapshot().trim()
                     val msg = if (text.isEmpty()) {
@@ -93,7 +99,9 @@ fun ErrorLogShareRow(
                     statusMessage = msg
                     Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
                 },
-                enabled = !uploading
+                enabled = !uploading,
+                cornerRadius = 22.dp,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
@@ -103,8 +111,8 @@ fun ErrorLogShareRow(
         statusMessage?.let { msg ->
             Text(
                 msg,
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace
+                style = MiuixTheme.textStyles.footnote2.copy(fontFamily = FontFamily.Monospace),
+                color = MiuixTheme.colorScheme.onSurfaceSecondary
             )
         }
     }

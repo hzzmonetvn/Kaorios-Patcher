@@ -1,6 +1,8 @@
 package com.kaorios.patcher.ui.screen.editor
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -12,16 +14,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.Redo
@@ -37,33 +43,26 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -71,25 +70,39 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
-import com.kaorios.patcher.R
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kaorios.patcher.R
 import com.kaorios.patcher.editor.JavaViewRequest
 import com.kaorios.patcher.editor.SmaliInstructionRepo
 import com.kaorios.patcher.editor.SmaliParse
+import com.kaorios.patcher.editor.SoraEditorState
 import com.kaorios.patcher.editor.SoraSmaliEditor
 import com.kaorios.patcher.editor.rememberSoraEditorState
-import java.io.File
+import com.kaorios.patcher.ui.component.PatcherBackButton
+import com.kaorios.patcher.ui.component.PatcherBadge
+import com.kaorios.patcher.ui.component.PatcherCheckbox
+import com.kaorios.patcher.ui.component.PatcherDialog
+import com.kaorios.patcher.ui.component.PatcherDialogActionButton
+import com.kaorios.patcher.ui.component.PatcherDivider
+import com.kaorios.patcher.ui.component.PatcherScaffold
+import com.kaorios.patcher.ui.component.PatcherSecondaryButton
+import com.kaorios.patcher.ui.component.PatcherTextField
+import com.kaorios.patcher.ui.component.PatcherTopBarActionButton
+import com.kaorios.patcher.ui.theme.HyperCyan
+import com.kaorios.patcher.ui.theme.LocalIsPatcherDarkTheme
 import io.github.rosemoe.sora.text.Content
 import io.github.rosemoe.sora.widget.EditorSearcher
+import kotlinx.coroutines.delay
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.io.File
 
 private val SYMBOLS = listOf(
     "->", "{", "}", "(", ")", ",", ".", ";", "\"", "?", "+", "-", "*", "/", "<", ">", "[", "]", ":"
 )
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SmaliEditorScreen(
     workDir: String,
@@ -99,7 +112,6 @@ fun SmaliEditorScreen(
     onOpenSettings: () -> Unit,
     vm: SmaliEditorViewModel = viewModel()
 ) {
-    val ctx = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
     val editorState = rememberSoraEditorState()
     val snackbar = remember { SnackbarHostState() }
@@ -132,113 +144,138 @@ fun SmaliEditorScreen(
         }
     }
 
-    Scaffold(
+    val scheme = MiuixTheme.colorScheme
+    val displayName = state.fileName.removeSuffix(".smali").removeSuffix(".SMALI")
+
+    PatcherScaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
-                title = {
-                    val displayName = state.fileName.removeSuffix(".smali").removeSuffix(".SMALI")
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(scheme.background)
+                    .statusBarsPadding()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PatcherBackButton(onClick = { requestClose() })
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .combinedClickableForTitle { showCopyDialog = true }
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { showCopyDialog = true }
+                            .padding(horizontal = 6.dp, vertical = 6.dp)
                     ) {
-                        Text(displayName, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = displayName,
+                            style = MiuixTheme.textStyles.headline1.copy(fontWeight = FontWeight.SemiBold),
+                            color = scheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
                         if (state.dirty) {
-                            Spacer(Modifier.size(6.dp))
-                            Text(
-                                "●",
-                                color = MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.titleMedium
+                            Spacer(Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(scheme.primary)
                             )
                         }
                     }
-                },
-                navigationIcon = {
-                    IconButton(onClick = { requestClose() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { editorState.editor?.undo() }) {
-                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo")
-                    }
-                    IconButton(onClick = { editorState.editor?.redo() }) {
-                        Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Redo")
-                    }
-                    IconButton(onClick = { showSearchBar = !showSearchBar }) {
-                        Icon(
-                            Icons.Filled.Search,
-                            contentDescription = "Search",
-                            tint = if (showSearchBar) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    IconButton(onClick = { vm.save() }) {
-                        BadgedBox(badge = { if (state.dirty) Badge() }) {
-                            Icon(Icons.Filled.Save, contentDescription = "Save")
-                        }
-                    }
+                    PatcherTopBarActionButton(
+                        onClick = { editorState.editor?.undo() },
+                        icon = Icons.AutoMirrored.Filled.Undo,
+                        contentDescription = stringResource(R.string.cd_undo)
+                    )
+                    PatcherTopBarActionButton(
+                        onClick = { editorState.editor?.redo() },
+                        icon = Icons.AutoMirrored.Filled.Redo,
+                        contentDescription = stringResource(R.string.cd_redo)
+                    )
+                    PatcherTopBarActionButton(
+                        onClick = { showSearchBar = !showSearchBar },
+                        icon = Icons.Filled.Search,
+                        contentDescription = stringResource(R.string.cd_search),
+                        tint = if (showSearchBar) scheme.primary else scheme.onSurface
+                    )
+                    PatcherTopBarActionButton(
+                        onClick = { vm.save() },
+                        icon = Icons.Filled.Save,
+                        contentDescription = stringResource(R.string.action_save),
+                        tint = if (state.dirty) scheme.primary else scheme.onSurface
+                    )
                     Box {
-                        IconButton(onClick = { showActions = true }) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = "More")
-                        }
+                        PatcherTopBarActionButton(
+                            onClick = { showActions = true },
+                            icon = Icons.Filled.MoreVert,
+                            contentDescription = stringResource(R.string.cd_more)
+                        )
                         DropdownMenu(
                             expanded = showActions,
-                            onDismissRequest = { showActions = false }
+                            onDismissRequest = { showActions = false },
+                            containerColor = scheme.surface
                         ) {
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.editor_menu_method_list)) },
-                                leadingIcon = {
-                                    Icon(Icons.AutoMirrored.Filled.FormatListBulleted, null)
-                                },
+                                text = { Text(stringResource(R.string.editor_menu_method_list), color = scheme.onSurface) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.FormatListBulleted, null, tint = scheme.primary) },
                                 onClick = { showActions = false; showMethodList = true }
                             )
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.editor_menu_string_list)) },
-                                leadingIcon = { Icon(Icons.Filled.FormatQuote, null) },
+                                text = { Text(stringResource(R.string.editor_menu_string_list), color = scheme.onSurface) },
+                                leadingIcon = { Icon(Icons.Filled.FormatQuote, null, tint = HyperCyan) },
                                 onClick = { showActions = false; showStringsList = true }
                             )
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.editor_menu_jump_to_line)) },
+                                text = { Text(stringResource(R.string.editor_menu_jump_to_line), color = scheme.onSurface) },
                                 onClick = { showActions = false; showJumpTo = true }
                             )
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.editor_menu_jump_reference)) },
-                                leadingIcon = { Icon(Icons.Filled.DataObject, null) },
+                                text = { Text(stringResource(R.string.editor_menu_jump_reference), color = scheme.onSurface) },
+                                leadingIcon = { Icon(Icons.Filled.DataObject, null, tint = scheme.primary) },
                                 onClick = {
                                     showActions = false
                                     referenceDialog = resolveReferenceAtCursor(editorState, vm)
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.editor_menu_smali_instructions)) },
-                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.HelpOutline, null) },
+                                text = { Text(stringResource(R.string.editor_menu_smali_instructions), color = scheme.onSurface) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.HelpOutline, null, tint = scheme.onSurfaceSecondary) },
                                 onClick = { showActions = false; showInstructions = true }
                             )
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.editor_menu_translate_java)) },
-                                leadingIcon = { Icon(Icons.Filled.DataObject, null) },
+                                text = { Text(stringResource(R.string.editor_menu_translate_java), color = scheme.onSurface) },
+                                leadingIcon = { Icon(Icons.Filled.DataObject, null, tint = HyperCyan) },
                                 onClick = {
                                     showActions = false
                                     showJavaViewPicker = true
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.editor_menu_settings)) },
-                                leadingIcon = { Icon(Icons.Filled.Settings, null) },
+                                text = { Text(stringResource(R.string.editor_menu_settings), color = scheme.onSurface) },
+                                leadingIcon = { Icon(Icons.Filled.Settings, null, tint = scheme.onSurfaceSecondary) },
                                 onClick = { showActions = false; onOpenSettings() }
                             )
                         }
                     }
                 }
-            )
+                PatcherDivider()
+            }
         }
     ) { inner ->
         Column(
-            Modifier
+            modifier = Modifier
                 .fillMaxSize()
                 .padding(inner)
+                .navigationBarsPadding()
+                .imePadding()
         ) {
             SoraSmaliEditor(
                 modifier = Modifier
@@ -249,7 +286,7 @@ fun SmaliEditorScreen(
                 prefs = state.prefs,
                 onTextChanged = vm::onContentChanged
             )
-            HorizontalDivider()
+            PatcherDivider()
             if (showSearchBar) {
                 SearchBar(
                     onSearch = { q ->
@@ -263,7 +300,7 @@ fun SmaliEditorScreen(
                     onReplaceAll = { r -> editorState.editor?.searcher?.replaceAll(r) },
                     onClose = { showSearchBar = false }
                 )
-                HorizontalDivider()
+                PatcherDivider()
             }
             SymbolBar(onInsert = { sym -> editorState.editor?.insertText(sym, 0) })
         }
@@ -320,7 +357,8 @@ fun SmaliEditorScreen(
             methods = state.methods,
             onDismiss = { showMethodList = false },
             onJump = { line ->
-                jumpToLine(editorState, line + 1); showMethodList = false
+                jumpToLine(editorState, line + 1)
+                showMethodList = false
             }
         )
     }
@@ -330,7 +368,8 @@ fun SmaliEditorScreen(
             strings = state.strings,
             onDismiss = { showStringsList = false },
             onJump = { line ->
-                jumpToLine(editorState, line + 1); showStringsList = false
+                jumpToLine(editorState, line + 1)
+                showStringsList = false
             }
         )
     }
@@ -338,20 +377,30 @@ fun SmaliEditorScreen(
     referenceDialog?.let { ref ->
         ReferenceDialog(
             ref = ref,
-            onDismiss = { referenceDialog = null },
-            onOpen = { path ->
-                referenceDialog = null
-            }
+            onDismiss = { referenceDialog = null }
         )
     }
 
     if (showDirtyConfirm) {
-        AlertDialog(
+        PatcherDialog(
             onDismissRequest = { showDirtyConfirm = false },
             title = { Text(stringResource(R.string.editor_dirty_confirm_title)) },
-            text = { Text(stringResource(R.string.editor_dirty_confirm_body_fmt, state.fileName)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.editor_dirty_confirm_body_fmt, state.fileName))
+                    PatcherSecondaryButton(
+                        onClick = {
+                            showDirtyConfirm = false
+                            onBack()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.editor_dirty_discard))
+                    }
+                }
+            },
             confirmButton = {
-                TextButton(
+                PatcherDialogActionButton(
                     enabled = !savingAndExiting,
                     onClick = {
                         showDirtyConfirm = false
@@ -364,21 +413,15 @@ fun SmaliEditorScreen(
                 ) { Text(stringResource(R.string.editor_dirty_save_exit)) }
             },
             dismissButton = {
-                Row {
-                    TextButton(onClick = {
-                        showDirtyConfirm = false
-                        onBack()
-                    }) { Text(stringResource(R.string.editor_dirty_discard)) }
-                    TextButton(onClick = { showDirtyConfirm = false }) {
-                        Text(stringResource(R.string.action_stay))
-                    }
+                PatcherDialogActionButton(onClick = { showDirtyConfirm = false }) {
+                    Text(stringResource(R.string.action_stay))
                 }
             }
         )
     }
 }
 
-private fun jumpToLine(state: com.kaorios.patcher.editor.SoraEditorState, oneBased: Int) {
+private fun jumpToLine(state: SoraEditorState, oneBased: Int) {
     val ed = state.editor ?: return
     val content: Content = ed.text
     val safe = oneBased.coerceIn(1, content.lineCount)
@@ -394,7 +437,7 @@ private data class ReferenceResult(
 )
 
 private fun resolveReferenceAtCursor(
-    state: com.kaorios.patcher.editor.SoraEditorState,
+    state: SoraEditorState,
     vm: SmaliEditorViewModel
 ): ReferenceResult? {
     val editor = state.editor ?: return null
@@ -416,20 +459,20 @@ private fun resolveReferenceAtCursor(
 @Composable
 private fun ReferenceDialog(
     ref: ReferenceResult,
-    onDismiss: () -> Unit,
-    onOpen: (String) -> Unit
+    onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    val scheme = MiuixTheme.colorScheme
+    PatcherDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.editor_reference_title)) },
         text = {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     ref.line,
                     fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.bodySmall
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = scheme.onSurface
                 )
-                Spacer(Modifier.size(8.dp))
                 when {
                     ref.methodRef != null -> {
                         Text(stringResource(R.string.editor_reference_method_invoke), fontWeight = FontWeight.SemiBold)
@@ -445,24 +488,25 @@ private fun ReferenceDialog(
                     }
                     else -> Text(stringResource(R.string.editor_reference_not_found))
                 }
-                Spacer(Modifier.size(8.dp))
                 if (ref.resolvedPath != null) {
                     Text(
-                        stringResource(R.string.editor_reference_resolved_fmt, ref.resolvedPath!!),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
+                        stringResource(R.string.editor_reference_resolved_fmt, ref.resolvedPath),
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = scheme.primary
                     )
                 } else if (ref.methodRef != null || ref.fieldRef != null) {
                     Text(
                         stringResource(R.string.editor_reference_unresolved),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = scheme.error
                     )
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
+            PatcherDialogActionButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_close))
+            }
         }
     )
 }
@@ -470,49 +514,45 @@ private fun ReferenceDialog(
 @Composable
 private fun SymbolBar(onInsert: (String) -> Unit) {
     val scroll = rememberScrollState()
-    Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(44.dp)
-                .horizontalScroll(scroll)
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            SYMBOLS.forEach { sym ->
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(8.dp),
-                    onClick = { onInsert(sym) }
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 36.dp)
-                            .padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            sym,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-                }
+    val scheme = MiuixTheme.colorScheme
+    val dark = LocalIsPatcherDarkTheme.current
+    val keyBg = if (dark) Color(0xFF2C2C2E) else Color.White
+    val keyBorder = if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(scheme.background)
+            .height(48.dp)
+            .horizontalScroll(scroll)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        SYMBOLS.forEach { sym ->
+            Box(
+                modifier = Modifier
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(keyBg)
+                    .border(0.75.dp, keyBorder, RoundedCornerShape(10.dp))
+                    .clickable { onInsert(sym) }
+                    .padding(horizontal = 11.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    sym,
+                    style = MiuixTheme.textStyles.body2.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = scheme.onSurface
+                )
             }
         }
     }
 }
 
-/**
- * Thanh tìm & thay thế inline, đặt ngay trên SymbolBar ở đáy màn hình.
- * 2 dòng:
- *   [Find____________________] [▲] [▼] [×]
- *   [Replace_________________] [Thay] [Thay tất cả]
- *
- * Không gọi [EditorSearcher.search] trực tiếp trong onValueChange — mỗi lần gõ sẽ khiến
- * CodeEditor giật focus về view Android, ô Compose không nhận phím. Tìm kiếm được debounce.
- */
 @Composable
 private fun SearchBar(
     onSearch: (String) -> Unit,
@@ -525,8 +565,8 @@ private fun SearchBar(
     var query by remember { mutableStateOf("") }
     var replacement by remember { mutableStateOf("") }
     val findFocus = remember { FocusRequester() }
+    val scheme = MiuixTheme.colorScheme
 
-    // Đưa focus vào ô Find sau khi CodeEditor nhả focus (tránh xung đột AndroidView / Compose).
     LaunchedEffect(Unit) {
         delay(60)
         findFocus.requestFocus()
@@ -537,58 +577,55 @@ private fun SearchBar(
         onSearch(query)
     }
 
-    Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 4.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(scheme.surface)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            // Dòng 1: Find + Prev/Next/Close
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text(stringResource(R.string.editor_search_find), style = MaterialTheme.typography.bodySmall) },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(
-                        onSearch = {
-                            onSearch(query)
-                        }
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .focusRequester(findFocus)
-                )
-                IconButton(onClick = onPrev, enabled = query.isNotEmpty()) {
-                    Icon(Icons.Filled.ArrowUpward, contentDescription = "Prev")
-                }
-                IconButton(onClick = onNext, enabled = query.isNotEmpty()) {
-                    Icon(Icons.Filled.ArrowDownward, contentDescription = "Next")
-                }
-                IconButton(onClick = onClose) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_close))
-                }
+            PatcherTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = stringResource(R.string.editor_search_find),
+                textStyle = MiuixTheme.textStyles.body2,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSearch(query) }),
+                fieldModifier = Modifier.focusRequester(findFocus),
+                cornerRadius = 12.dp,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = onPrev, enabled = query.isNotEmpty(), modifier = Modifier.size(38.dp)) {
+                Icon(Icons.Filled.ArrowUpward, contentDescription = stringResource(R.string.cd_prev), tint = scheme.onSurface)
             }
-            // Dòng 2: Replace + actions
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = replacement,
-                    onValueChange = { replacement = it },
-                    placeholder = { Text(stringResource(R.string.editor_search_replace), style = MaterialTheme.typography.bodySmall) },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(
-                    onClick = { onReplace(replacement) },
-                    enabled = query.isNotEmpty()
-                ) { Icon(Icons.Filled.SwapHoriz, contentDescription = "Thay 1") }
-                IconButton(
-                    onClick = { onReplaceAll(replacement) },
-                    enabled = query.isNotEmpty()
-                ) { Icon(Icons.Filled.FindReplace, contentDescription = stringResource(R.string.cd_replace_all)) }
+            IconButton(onClick = onNext, enabled = query.isNotEmpty(), modifier = Modifier.size(38.dp)) {
+                Icon(Icons.Filled.ArrowDownward, contentDescription = stringResource(R.string.cd_next), tint = scheme.onSurface)
+            }
+            IconButton(onClick = onClose, modifier = Modifier.size(38.dp)) {
+                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_close), tint = scheme.onSurface)
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            PatcherTextField(
+                value = replacement,
+                onValueChange = { replacement = it },
+                placeholder = stringResource(R.string.editor_search_replace),
+                textStyle = MiuixTheme.textStyles.body2,
+                cornerRadius = 12.dp,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = { onReplace(replacement) }, enabled = query.isNotEmpty(), modifier = Modifier.size(38.dp)) {
+                Icon(Icons.Filled.SwapHoriz, contentDescription = stringResource(R.string.cd_replace_one), tint = scheme.primary)
+            }
+            IconButton(onClick = { onReplaceAll(replacement) }, enabled = query.isNotEmpty(), modifier = Modifier.size(38.dp)) {
+                Icon(Icons.Filled.FindReplace, contentDescription = stringResource(R.string.cd_replace_all), tint = scheme.primary)
             }
         }
     }
@@ -602,60 +639,77 @@ private fun CopyFileNameDialog(
     onDismiss: () -> Unit
 ) {
     val baseName = fileName.removeSuffix(".smali").removeSuffix(".SMALI")
-    AlertDialog(
+    val scheme = MiuixTheme.colorScheme
+    PatcherDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Copy") },
+        title = { Text(stringResource(R.string.editor_copy_dialog_title)) },
         text = {
-            Column {
-                Surface(
-                    onClick = { onCopy(baseName) },
-                    modifier = Modifier.fillMaxWidth()
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(scheme.surfaceVariant.copy(alpha = 0.6f))
+                        .clickable { onCopy(baseName) }
+                        .padding(12.dp)
                 ) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(stringResource(R.string.editor_copy_filename_label), style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(baseName, fontFamily = FontFamily.Monospace)
-                    }
+                    Text(
+                        stringResource(R.string.editor_copy_filename_label),
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = scheme.onSurfaceSecondary
+                    )
+                    Text(baseName, fontFamily = FontFamily.Monospace, color = scheme.onSurface)
                 }
-                Spacer(Modifier.size(8.dp))
-                Surface(
-                    onClick = { onCopy(descriptor) },
-                    modifier = Modifier.fillMaxWidth()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(scheme.surfaceVariant.copy(alpha = 0.6f))
+                        .clickable { onCopy(descriptor) }
+                        .padding(12.dp)
                 ) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(stringResource(R.string.editor_copy_descriptor_label),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(descriptor, fontFamily = FontFamily.Monospace)
-                    }
+                    Text(
+                        stringResource(R.string.editor_copy_descriptor_label),
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = scheme.onSurfaceSecondary
+                    )
+                    Text(descriptor, fontFamily = FontFamily.Monospace, color = scheme.onSurface)
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } }
+        confirmButton = {
+            PatcherDialogActionButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_close))
+            }
+        }
     )
 }
 
 @Composable
 private fun JumpToLineDialog(onDismiss: () -> Unit, onGo: (Int) -> Unit) {
     var text by remember { mutableStateOf("") }
-    AlertDialog(
+    PatcherDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.editor_jump_title)) },
         text = {
-            OutlinedTextField(
+            PatcherTextField(
                 value = text,
                 onValueChange = { if (it.all(Char::isDigit)) text = it },
-                label = { Text(stringResource(R.string.editor_jump_line_label)) },
-                singleLine = true
+                label = stringResource(R.string.editor_jump_line_label)
             )
         },
         confirmButton = {
-            TextButton(onClick = {
+            PatcherDialogActionButton(onClick = {
                 val n = text.toIntOrNull() ?: 1
-                onGo(n); onDismiss()
+                onGo(n)
+                onDismiss()
             }) { Text(stringResource(R.string.editor_jump_go)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
+        dismissButton = {
+            PatcherDialogActionButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
     )
 }
 
@@ -668,36 +722,42 @@ private fun SmaliInstructionsDialog(onDismiss: () -> Unit, onPick: (String) -> U
         if (query.isBlank()) allItems
         else allItems.filter { it.contains(query, ignoreCase = true) }
     }
-    AlertDialog(
+    PatcherDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Smali instructions (${filtered.size})") },
+        scrollableText = false,
+        title = { Text(stringResource(R.string.editor_instructions_title_fmt, filtered.size)) },
         text = {
-            Column(Modifier.heightIn(min = 200.dp, max = 420.dp)) {
-                OutlinedTextField(
+            Column(
+                modifier = Modifier.heightIn(min = 200.dp, max = 420.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PatcherTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text(stringResource(R.string.editor_instructions_search)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    placeholder = stringResource(R.string.editor_instructions_search)
                 )
-                Spacer(Modifier.size(8.dp))
-                LazyColumn {
+                LazyColumn(Modifier.weight(1f)) {
                     items(filtered) { item ->
-                        Surface(
-                            onClick = { onPick(item) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                item,
-                                modifier = Modifier.padding(10.dp),
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
+                        Text(
+                            text = item,
+                            fontFamily = FontFamily.Monospace,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onPick(item) }
+                                .padding(horizontal = 10.dp, vertical = 10.dp)
+                        )
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } }
+        confirmButton = {
+            PatcherDialogActionButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_close))
+            }
+        }
     )
 }
 
@@ -711,52 +771,57 @@ private fun MethodListDialog(
     val filtered = remember(query, methods) {
         if (query.isBlank()) methods else methods.filter { it.signature.contains(query, true) }
     }
-    AlertDialog(
+    val scheme = MiuixTheme.colorScheme
+    PatcherDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Methods (${filtered.size})") },
+        scrollableText = false,
+        title = { Text(stringResource(R.string.editor_method_list_title_fmt, filtered.size)) },
         text = {
-            Column(Modifier.heightIn(min = 200.dp, max = 480.dp)) {
-                OutlinedTextField(
+            Column(
+                modifier = Modifier.heightIn(min = 200.dp, max = 440.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PatcherTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text(stringResource(R.string.editor_method_list_search)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    placeholder = stringResource(R.string.editor_method_list_search)
                 )
-                Spacer(Modifier.size(8.dp))
-                LazyColumn {
+                LazyColumn(Modifier.weight(1f)) {
                     items(filtered) { m ->
-                        Surface(
-                            onClick = { onJump(m.line) },
-                            modifier = Modifier.fillMaxWidth()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onJump(m.line) }
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
                         ) {
-                            Column(Modifier.padding(8.dp)) {
-                                Row {
-                                    Text(
-                                        "L${m.line + 1}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Spacer(Modifier.size(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                PatcherBadge(text = "L${m.line + 1}")
+                                if (m.modifiers.isNotBlank()) {
                                     Text(
                                         m.modifiers,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.tertiary
+                                        style = MiuixTheme.textStyles.footnote2,
+                                        color = HyperCyan
                                     )
                                 }
-                                Text(
-                                    "${m.name} ${m.descriptor}",
-                                    fontFamily = FontFamily.Monospace,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
                             }
+                            Text(
+                                "${m.name} ${m.descriptor}",
+                                fontFamily = FontFamily.Monospace,
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = scheme.onSurface,
+                                modifier = Modifier.padding(top = 3.dp)
+                            )
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } }
+        confirmButton = {
+            PatcherDialogActionButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_close))
+            }
+        }
     )
 }
 
@@ -770,66 +835,60 @@ private fun StringListDialog(
     val filtered = remember(query, strings) {
         if (query.isBlank()) strings else strings.filter { it.value.contains(query, true) }
     }
-    AlertDialog(
+    PatcherDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Strings (${filtered.size})") },
+        scrollableText = false,
+        title = { Text(stringResource(R.string.editor_string_list_title_fmt, filtered.size)) },
         text = {
-            Column(Modifier.heightIn(min = 200.dp, max = 480.dp)) {
-                OutlinedTextField(
+            Column(
+                modifier = Modifier.heightIn(min = 200.dp, max = 440.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PatcherTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text(stringResource(R.string.editor_string_list_search)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    placeholder = stringResource(R.string.editor_string_list_search)
                 )
-                Spacer(Modifier.size(8.dp))
-                LazyColumn {
+                LazyColumn(Modifier.weight(1f)) {
                     items(filtered) { s ->
-                        Surface(
-                            onClick = { onJump(s.line) },
-                            modifier = Modifier.fillMaxWidth()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onJump(s.line) }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Column(Modifier.padding(8.dp)) {
-                                Text(
-                                    "L${s.line + 1}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    "\"${s.value}\"",
-                                    fontFamily = FontFamily.Monospace,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 3
-                                )
-                            }
+                            PatcherBadge(text = "L${s.line + 1}")
+                            Text(
+                                "\"${s.value}\"",
+                                fontFamily = FontFamily.Monospace,
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = MiuixTheme.colorScheme.onSurface,
+                                maxLines = 3
+                            )
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } }
+        confirmButton = {
+            PatcherDialogActionButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_close))
+            }
+        }
     )
 }
 
-/** Modifier clickable cho title trong TopAppBar (chỉ dùng onClick). */
-@Composable
-private fun Modifier.combinedClickableForTitle(onClick: () -> Unit): Modifier =
-    this.then(Modifier.clickable(onClick = onClick))
-
-/**
- * Trích descriptor dạng `Lcom/foo/Bar;` từ smali.
- * Ưu tiên đọc directive `.class` trong content. Fallback dùng path relative từ classesN/.
- */
 private fun deriveTypeDescriptor(filePath: String, content: String): String {
     val classLine = content.lineSequence().firstOrNull { it.trimStart().startsWith(".class") }
     if (classLine != null) {
         val match = Regex("""L[\w$/]+;""").find(classLine)
         if (match != null) return match.value
     }
-    val f = java.io.File(filePath)
+    val f = File(filePath)
     val parts = mutableListOf<String>()
-    var cur: java.io.File? = f
+    var cur: File? = f
     while (cur != null) {
         val parent = cur.parentFile
         if (parent == null || parent.name.startsWith("classes", ignoreCase = true)) {
@@ -841,15 +900,9 @@ private fun deriveTypeDescriptor(filePath: String, content: String): String {
         cur = parent
     }
     if (parts.isEmpty()) return "L?;"
-    val internal = parts.reversed().joinToString("/")
-    return "L$internal;"
+    return "L" + parts.reversed().joinToString("/") + ";"
 }
 
-/**
- * Dialog liệt kê các class anh chị (siblings) trong cùng thư mục có tên bắt đầu bằng base name
- * của file hiện tại. Ví dụ file `A.smali` → tự detect `A$1.smali`, `A$2.smali`, `A$Builder.smali`.
- * User chọn tập file cần compile cùng để jadx decompile đủ inner/anonymous class.
- */
 @Composable
 private fun ClassSiblingPickerDialog(
     primaryFilePath: String,
@@ -862,78 +915,74 @@ private fun ClassSiblingPickerDialog(
         val baseName = primaryFile.name.removeSuffix(".smali").removeSuffix(".SMALI")
         val matched = parent.listFiles { f ->
             f.isFile && f.name.endsWith(".smali", ignoreCase = true) &&
-                (f.name == primaryFile.name ||
-                    f.name.startsWith("$baseName$", ignoreCase = false))
+                (f.name == primaryFile.name || f.name.startsWith("$baseName$", ignoreCase = false))
         } ?: emptyArray()
-        // Primary lên đầu, còn lại sort theo tên
-        val primaryFirst = listOf(primaryFile) + matched.filter { it != primaryFile }
-            .sortedBy { it.name }
-        primaryFirst.distinctBy { it.absolutePath }
+        (listOf(primaryFile) + matched.filter { it != primaryFile }.sortedBy { it.name })
+            .distinctBy { it.absolutePath }
     }
     val selected = remember {
-        androidx.compose.runtime.mutableStateMapOf<String, Boolean>().apply {
+        mutableStateMapOf<String, Boolean>().apply {
             siblings.forEach { put(it.absolutePath, true) }
         }
     }
-    AlertDialog(
+    val scheme = MiuixTheme.colorScheme
+    PatcherDialog(
         onDismissRequest = onDismiss,
+        scrollableText = false,
         title = { Text(stringResource(R.string.editor_class_sibling_title)) },
         text = {
-            Column(Modifier.heightIn(min = 180.dp, max = 480.dp)) {
-                if (siblings.size == 1) {
-                    Text(
-                        stringResource(R.string.editor_class_sibling_single_fmt, primaryFile.name),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    Text(
-                        stringResource(R.string.editor_class_sibling_multi_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(Modifier.size(8.dp))
-                LazyColumn {
+            Column(
+                modifier = Modifier.heightIn(min = 180.dp, max = 440.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    if (siblings.size == 1) {
+                        stringResource(R.string.editor_class_sibling_single_fmt, primaryFile.name)
+                    } else {
+                        stringResource(R.string.editor_class_sibling_multi_hint)
+                    },
+                    style = MiuixTheme.textStyles.body2,
+                    color = scheme.onSurfaceSecondary
+                )
+                LazyColumn(Modifier.weight(1f)) {
                     items(siblings, key = { it.absolutePath }) { f ->
                         val isPrimary = f == primaryFile
                         val checked = selected[f.absolutePath] == true
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
                                 .clickable {
                                     if (!isPrimary) selected[f.absolutePath] = !checked
                                 }
-                                .padding(vertical = 4.dp),
+                                .padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            androidx.compose.material3.Checkbox(
+                            PatcherCheckbox(
                                 checked = checked,
-                                onCheckedChange = { v ->
-                                    if (!isPrimary) selected[f.absolutePath] = v
-                                },
+                                onCheckedChange = { v -> if (!isPrimary) selected[f.absolutePath] = v },
                                 enabled = !isPrimary
                             )
-                            Spacer(Modifier.size(4.dp))
+                            Spacer(Modifier.width(4.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     f.name.removeSuffix(".smali").removeSuffix(".SMALI"),
                                     fontFamily = FontFamily.Monospace,
-                                    fontWeight = if (isPrimary) FontWeight.SemiBold
-                                    else FontWeight.Normal
+                                    fontWeight = if (isPrimary) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = scheme.onSurface
                                 )
                                 if (isPrimary) {
                                     Text(
                                         stringResource(R.string.editor_class_sibling_primary),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary
+                                        style = MiuixTheme.textStyles.footnote2,
+                                        color = scheme.primary
                                     )
                                 }
                             }
                             Text(
                                 "${f.length()}B",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = scheme.onSurfaceSecondary
                             )
                         }
                     }
@@ -941,14 +990,18 @@ private fun ClassSiblingPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            PatcherDialogActionButton(onClick = {
                 val chosen = siblings.filter { selected[it.absolutePath] == true }
                     .ifEmpty { listOf(primaryFile) }
                 onConfirm(chosen)
-            }) { Text(stringResource(R.string.editor_class_sibling_confirm_fmt, selected.count { it.value })) }
+            }) {
+                Text(stringResource(R.string.editor_class_sibling_confirm_fmt, selected.count { it.value }))
+            }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+            PatcherDialogActionButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
         }
     )
 }

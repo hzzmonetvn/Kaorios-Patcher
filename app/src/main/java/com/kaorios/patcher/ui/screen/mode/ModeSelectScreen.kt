@@ -1,38 +1,35 @@
 package com.kaorios.patcher.ui.screen.mode
 
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Article
-import androidx.compose.material.icons.automirrored.filled.Assignment
-import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,50 +38,90 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kaorios.patcher.BuildConfig
 import com.kaorios.patcher.R
 import com.kaorios.patcher.data.settings.EditorPrefs
+import com.kaorios.patcher.domain.actions.KaoriosPayloadAssets
 import com.kaorios.patcher.domain.model.WorkMode
 import com.kaorios.patcher.mcp.McpServerController
 import com.kaorios.patcher.mcp.McpSetupHelper
+import com.kaorios.patcher.ui.component.PatcherBadge
+import com.kaorios.patcher.ui.component.PatcherCard
+import com.kaorios.patcher.ui.component.PatcherDivider
+import com.kaorios.patcher.ui.component.PatcherGutter
+import com.kaorios.patcher.ui.component.PatcherIconBadge
+import com.kaorios.patcher.ui.component.PatcherScaffold
+import com.kaorios.patcher.ui.component.PatcherSectionTitle
+import com.kaorios.patcher.ui.component.PatcherSwitch
+import com.kaorios.patcher.ui.component.PatcherTopBar
+import com.kaorios.patcher.ui.component.PatcherTopBarActionButton
+import com.kaorios.patcher.ui.theme.HyperBlueDeep
+import com.kaorios.patcher.ui.theme.HyperCyan
+import com.kaorios.patcher.ui.theme.HyperGreen
+import com.kaorios.patcher.ui.theme.MiBlue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ModeSelectScreen(
     onPickMode: (WorkMode) -> Unit,
     onOpenLog: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    Scaffold(
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboardManager.current
+    val prefs by remember { EditorPrefs.flow(ctx) }.collectAsState(initial = EditorPrefs.Snapshot())
+    val mcpState by McpServerController.state.collectAsState()
+    val activeTag = remember(ctx) { KaoriosPayloadAssets.activeTag(ctx) }
+    val localEndpoint = "http://127.0.0.1:${prefs.mcpPort}/mcp"
+    val lanEndpoint by produceState<String?>(
+        initialValue = null,
+        key1 = prefs.mcpLanAccess,
+        key2 = prefs.mcpPort
+    ) {
+        value = if (prefs.mcpLanAccess) {
+            withContext(Dispatchers.IO) {
+                McpServerController.detectLanIp()?.let { "http://$it:${prefs.mcpPort}/mcp" }
+            }
+        } else {
+            null
+        }
+    }
+    val activeEndpoint = mcpState.lanUrl ?: lanEndpoint ?: localEndpoint
+
+    PatcherScaffold(
         topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Text(
-                        stringResource(R.string.mode_select_top_title),
-                        fontWeight = FontWeight.SemiBold
-                    )
-                },
+            PatcherTopBar(
+                title = stringResource(R.string.mode_select_top_title),
                 actions = {
-                    IconButton(onClick = onOpenLog) {
-                        Icon(Icons.AutoMirrored.Filled.Article, contentDescription = stringResource(R.string.cd_log))
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.cd_settings))
-                    }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
+                    PatcherTopBarActionButton(
+                        onClick = onOpenLog,
+                        icon = Icons.AutoMirrored.Filled.Article,
+                        contentDescription = stringResource(R.string.cd_log)
+                    )
+                    PatcherTopBarActionButton(
+                        onClick = onOpenSettings,
+                        icon = Icons.Filled.Settings,
+                        contentDescription = stringResource(R.string.cd_settings)
+                    )
+                }
             )
         }
     ) { inner ->
@@ -92,129 +129,205 @@ fun ModeSelectScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(inner)
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = PatcherGutter)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = stringResource(R.string.mode_select_heading),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = stringResource(R.string.mode_select_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Spacer(Modifier.height(2.dp))
 
-            Spacer(Modifier.height(4.dp))
-
-            val ctx = LocalContext.current
-            val scope = rememberCoroutineScope()
-            val clipboard = LocalClipboardManager.current
-            val prefs by remember { EditorPrefs.flow(ctx) }.collectAsState(initial = EditorPrefs.Snapshot())
-            val mcpState by McpServerController.state.collectAsState()
-
-            ModeCard(
-                title = stringResource(R.string.mode_kaorios_title),
-                desc = stringResource(R.string.mode_kaorios_desc),
-                icon = Icons.Filled.Memory,
-                tint = MaterialTheme.colorScheme.primary,
-                onClick = { onPickMode(WorkMode.KAORIOS_PATCHER) }
-            )
-            ModeCard(
-                title = stringResource(R.string.mode_other_title),
-                desc = stringResource(R.string.mode_other_desc),
-                icon = Icons.Filled.Inventory2,
-                tint = MaterialTheme.colorScheme.secondary,
-                onClick = { onPickMode(WorkMode.OTHER_JAR) }
-            )
-
-            ElevatedCard(
+            // Blue Crossing HyperOS hero banner
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onOpenSettings() }
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(HyperBlueDeep, MiBlue, HyperCyan),
+                            start = Offset(0f, 0f),
+                            end = Offset(900f, 480f)
+                        )
+                    )
+                    .padding(20.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
-                        shape = CircleShape,
-                        modifier = Modifier.size(40.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.Hub, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
-                        }
-                    }
-                    Spacer(Modifier.size(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.mcp_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        val endpoint = mcpState.lanUrl ?: mcpState.localUrl
-                        Text(
-                            text = if (mcpState.running) stringResource(R.string.mcp_subtitle_running_fmt, endpoint)
-                            else stringResource(R.string.mcp_subtitle_stopped),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (mcpState.running) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    val localEndpoint = "http://127.0.0.1:${prefs.mcpPort}/mcp"
-                    val lanEndpoint by produceState<String?>(
-                        initialValue = null,
-                        key1 = prefs.mcpLanAccess,
-                        key2 = prefs.mcpPort
-                    ) {
-                        value = if (prefs.mcpLanAccess) {
-                            withContext(Dispatchers.IO) {
-                                McpServerController.detectLanIp()?.let { "http://$it:${prefs.mcpPort}/mcp" }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.VerifiedUser,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(21.dp)
+                                )
                             }
-                        } else {
-                            null
-                        }
-                    }
-                    val activeEndpoint = mcpState.lanUrl ?: lanEndpoint ?: localEndpoint
-                    IconButton(onClick = {
-                        clipboard.setText(
-                            AnnotatedString(
-                                McpSetupHelper.buildAgentPrompt(activeEndpoint, localEndpoint, prefs.mcpToken)
+                            Text(
+                                text = stringResource(R.string.mode_kaorios_title),
+                                style = MiuixTheme.textStyles.title3.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
                             )
-                        )
-                        Toast.makeText(ctx, ctx.getString(R.string.mcp_copied_cli_toast), Toast.LENGTH_SHORT).show()
-                    }) {
-                        Icon(
-                            Icons.Filled.ContentCopy,
-                            contentDescription = stringResource(R.string.cd_copy_mcp_setup),
-                            tint = MaterialTheme.colorScheme.primary
+                        }
+                        PatcherBadge(
+                            text = stringResource(R.string.mode_payload_badge),
+                            containerColor = Color.White.copy(alpha = 0.22f),
+                            contentColor = Color.White
                         )
                     }
-                    Switch(
-                        checked = mcpState.running,
-                        onCheckedChange = { on ->
-                            scope.launch {
-                                EditorPrefs.update(ctx) { copy(mcpEnabled = on) }
-                                if (on) McpServerController.start(ctx, prefs.mcpPort, prefs.mcpLanAccess, prefs.mcpToken)
-                                else McpServerController.stop(ctx)
-                            }
-                        }
+                    Text(
+                        text = stringResource(R.string.mode_hero_subtitle),
+                        style = MiuixTheme.textStyles.body1.copy(
+                            color = Color.White.copy(alpha = 0.90f),
+                            fontSize = 14.sp
+                        )
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PatcherBadge(
+                            text = activeTag,
+                            containerColor = Color.Black.copy(alpha = 0.22f),
+                            contentColor = Color.White
+                        )
+                        Text(
+                            text = BuildConfig.VERSION_NAME,
+                            style = MiuixTheme.textStyles.footnote2.copy(
+                                fontFamily = FontFamily.Monospace,
+                                color = Color.White.copy(alpha = 0.78f)
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            // Workspaces group
+            Column {
+                PatcherSectionTitle(text = stringResource(R.string.mode_section_workspaces))
+                PatcherCard {
+                    WorkspaceRow(
+                        title = stringResource(R.string.mode_kaorios_title),
+                        desc = stringResource(R.string.mode_kaorios_desc),
+                        icon = Icons.Filled.Memory,
+                        tint = MiuixTheme.colorScheme.primary,
+                        onClick = { onPickMode(WorkMode.KAORIOS_PATCHER) }
+                    )
+                    PatcherDivider(startIndent = 68.dp)
+                    WorkspaceRow(
+                        title = stringResource(R.string.mode_other_title),
+                        desc = stringResource(R.string.mode_other_desc),
+                        icon = Icons.Filled.Inventory2,
+                        tint = HyperCyan,
+                        onClick = { onPickMode(WorkMode.OTHER_JAR) }
                     )
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.AutoMirrored.Filled.Assignment,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(Modifier.size(8.dp))
+            // Developer & MCP group
+            Column {
+                PatcherSectionTitle(text = stringResource(R.string.mode_section_developer))
+                PatcherCard {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenSettings() }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PatcherIconBadge(
+                            icon = Icons.Filled.Hub,
+                            tint = if (mcpState.running) HyperGreen else MiuixTheme.colorScheme.onSurfaceSecondary,
+                            size = 40.dp,
+                            iconSize = 20.dp
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = stringResource(R.string.mcp_title),
+                                style = MiuixTheme.textStyles.headline1.copy(fontWeight = FontWeight.SemiBold),
+                                color = MiuixTheme.colorScheme.onSurface
+                            )
+                            val endpoint = mcpState.lanUrl ?: mcpState.localUrl
+                            Text(
+                                text = if (mcpState.running) {
+                                    stringResource(R.string.mcp_subtitle_running_fmt, endpoint)
+                                } else {
+                                    stringResource(R.string.mcp_subtitle_stopped)
+                                },
+                                style = MiuixTheme.textStyles.body2,
+                                color = if (mcpState.running) HyperGreen else MiuixTheme.colorScheme.onSurfaceSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        PatcherTopBarActionButton(
+                            onClick = {
+                                clipboard.setText(
+                                    AnnotatedString(
+                                        McpSetupHelper.buildAgentPrompt(activeEndpoint, localEndpoint, prefs.mcpToken)
+                                    )
+                                )
+                                Toast.makeText(ctx, ctx.getString(R.string.mcp_copied_cli_toast), Toast.LENGTH_SHORT).show()
+                            },
+                            icon = Icons.Filled.ContentCopy,
+                            contentDescription = stringResource(R.string.cd_copy_mcp_setup),
+                            tint = MiuixTheme.colorScheme.primary
+                        )
+                        PatcherSwitch(
+                            checked = mcpState.running,
+                            onCheckedChange = { on ->
+                                scope.launch {
+                                    EditorPrefs.update(ctx) { copy(mcpEnabled = on) }
+                                    if (on) McpServerController.start(ctx, prefs.mcpPort, prefs.mcpLanAccess, prefs.mcpToken)
+                                    else McpServerController.stop(ctx)
+                                }
+                            }
+                        )
+                    }
+                    PatcherDivider(startIndent = 68.dp)
+                    WorkspaceRow(
+                        title = stringResource(R.string.cd_log),
+                        desc = stringResource(R.string.log_empty_hint),
+                        icon = Icons.AutoMirrored.Filled.Article,
+                        tint = Color(0xFFF59E0B),
+                        onClick = onOpenLog
+                    )
+                }
+            }
+
+            // Footer
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, bottom = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
                 Text(
-                    stringResource(R.string.mode_permission_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = stringResource(R.string.mode_footer_hint),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary
+                )
+                Text(
+                    text = stringResource(R.string.mode_permission_hint),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.72f)
                 )
             }
         }
@@ -222,39 +335,46 @@ fun ModeSelectScreen(
 }
 
 @Composable
-private fun ModeCard(
+private fun WorkspaceRow(
     title: String,
     desc: String,
     icon: ImageVector,
     tint: Color,
     onClick: () -> Unit
 ) {
-    ElevatedCard(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                color = tint.copy(alpha = 0.16f),
-                shape = CircleShape,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, tint = tint)
-                }
-            }
-            Spacer(Modifier.size(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
+        PatcherIconBadge(
+            icon = icon,
+            tint = tint,
+            size = 40.dp,
+            iconSize = 20.dp
+        )
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                style = MiuixTheme.textStyles.headline1.copy(fontWeight = FontWeight.SemiBold),
+                color = MiuixTheme.colorScheme.onSurface
+            )
+            Text(
+                text = desc,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
+        Icon(
+            imageVector = Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = MiuixTheme.colorScheme.onSurfaceSecondary.copy(alpha = 0.55f),
+            modifier = Modifier.size(20.dp)
+        )
     }
 }

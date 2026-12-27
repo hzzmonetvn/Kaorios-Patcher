@@ -1,5 +1,12 @@
 # Decisions
 
+## 2026-12-27
+
+- Bundled the latest `beta` backend payload `v2.0.6.4-g58e091f` (`commit 58e091f`, CI run `52101416536`) into `app/src/main/assets/kaorios-payload/` (`classes.dex` + 4-ABI `libkaoripif.so` for `arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`), verified against `SHA256SUMS`, DEX/ELF headers, and `TreeVerifier.verifyPayload`.
+- Redesigned the entire `:app` UI in MIUIX / HyperOS style using `top.yukonga.miuix.kmp:0.9.5-beta04` (`miuix-ui`, `miuix-preference`, `miuix-icons`), replacing the legacy purple Material 3 theme across `ui/theme/*`, `MainActivity.kt`, shared `MiuixComponents.kt`, `AndroidVersionSelector.kt`, `ErrorLogShareRow.kt`, and all 6 screens while keeping every ViewModel contract, SAF launcher, and dialog behavior intact. Upgraded Gradle wrapper to `9.9.2`, AGP to `9.5.2` (built-in Kotlin, dropping the unused `kotlin-android` alias), Kotlin to `2.4.21`, Compose BOM to `2026.03.01`, and `compileSdk` to `37.2` (required by `miuix:0.9.5-beta04`; kept `targetSdk = 36` and `minSdk = 32`).
+- Upgraded `:cli` while keeping it 100% pure JVM and GraalVM 21 native-image safe (zero Android/Compose/Miuix deps, zero reflection): added `inspect` (`--payload`, `--backend <zip>`, `--framework <jar> [--services <jar>]`), `--toolbox-apk <apk>` for `--module` (validates ZIP + `AndroidManifest.xml`, stores at `system/priv-app/KaoriosToolbox/KaoriosToolbox.apk`), and hand-formatted `--json` output on `version`, `verify`, and `inspect`. Expanded `CliTest.kt` to verify `58e091f` metadata, run `TreeVerifier.verifyPayload` on the decompiled bundled `classes.dex`, test `--toolbox-apk`, and validate JSON outputs.
+- Upgraded `.github/workflows/build.yml`: switched `build` to Java 21 with explicit `platforms;android-37.2` + `build-tools;37.0.0` installation, added `inspect --payload --json` and `verify --json` smoke checks in both native CLI jobs, and added Telegram upload steps (with 50 MiB guard and 900-char caption truncation) for `kaorios-patcher-linux-x86_64`, `kaorios-patcher-all.jar`, and `kaorios-patcher-windows-x86_64.exe` alongside the signed release APK.
+
 ## 2026-11-20
 
 - Restructured the Actions list into the order the user specified: Toolbox 2.0.6+ → Remove Aosp/Custom rom Hooks → Remove invoke-custom (A15) → Remove Build Flag (Android 17) → Dex Redivision → Update Dex → Hide Dev → Hide App → Spoof Installed Source → Disable Secure Flag. The order is enforced in the domain layer, not just in the picker.

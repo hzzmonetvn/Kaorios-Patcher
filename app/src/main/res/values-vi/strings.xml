@@ -343,4 +343,16 @@
     <string name="cd_copy_log">Chép log</string>
     <string name="error_patch_failed_title">Patch thất bại</string>
     <string name="error_build_failed_title">Build thất bại</string>
+
+    <!-- ================= MIUIX / HyperOS Redesign ================= -->
+    <string name="mode_hero_subtitle">Công cụ vá framework &amp; services offline</string>
+    <string name="mode_section_workspaces">Không gian làm việc</string>
+    <string name="mode_section_developer">Nhà phát triển &amp; MCP</string>
+    <string name="mode_footer_hint">Nhúng sẵn classes.dex + 4-ABI libkaoripif.so offline</string>
+    <string name="picker_section_inputs">Tệp JAR đầu vào</string>
+    <string name="picker_section_options">Tùy chọn vá</string>
+    <string name="picker_section_payload">Gói Backend</string>
+    <string name="log_lines_fmt">%1$d dòng</string>
+    <string name="log_empty_hint">Nhật ký giải nén, vá và build sẽ hiển thị tại đây.</string>
+    <string name="settings_section_payload">Gói Backend</string>
 </resources>

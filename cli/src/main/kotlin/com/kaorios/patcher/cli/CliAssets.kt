@@ -5,14 +5,18 @@ import com.kaorios.patcher.data.jar.ZipStored
 import com.kaorios.patcher.util.FileIo
 import java.io.BufferedOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.nio.file.Files
+import java.security.MessageDigest
 import java.util.Locale
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 /** Embedded payload & module-template access for the single-binary CLI. */
 object CliAssets {
     const val DEX_RESOURCE = "kaorios-payload/classes.dex"
+    const val TOOLBOX_APK_MODULE_ENTRY = "system/priv-app/KaoriosToolbox/KaoriosToolbox.apk"
 
     val NATIVE_LIB_RELATIVE_PATHS = listOf(
         "system/lib64/libkaoripif.so",
@@ -34,6 +38,101 @@ object CliAssets {
     )
 
     private const val PERMISSIONS_XML_ENTRY = "system/etc/permissions/com.kousei.kaorios.xml"
+
+    data class EmbeddedPayloadFile(
+        val path: String,
+        val sizeBytes: Long,
+        val sha256: String,
+        val kind: String,
+        val detail: String
+    )
+
+    fun sha256Hex(bytes: ByteArray): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        val digest = md.digest(bytes)
+        val hex = StringBuilder(digest.size * 2)
+        for (b in digest) {
+            val v = b.toInt() and 0xFF
+            hex.append("0123456789abcdef"[v ushr 4])
+            hex.append("0123456789abcdef"[v and 0x0F])
+        }
+        return hex.toString()
+    }
+
+    fun sha256Hex(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        val buf = ByteArray(16 * 1024)
+        FileInputStream(file).use { input ->
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        val digest = md.digest()
+        val hex = StringBuilder(digest.size * 2)
+        for (b in digest) {
+            val v = b.toInt() and 0xFF
+            hex.append("0123456789abcdef"[v ushr 4])
+            hex.append("0123456789abcdef"[v and 0x0F])
+        }
+        return hex.toString()
+    }
+
+    private fun describeDex(bytes: ByteArray): String {
+        if (bytes.size < 8) return "invalid-dex"
+        val magic = String(bytes, 0, 4, Charsets.US_ASCII)
+        val ver = String(bytes, 4, 3, Charsets.US_ASCII)
+        return if (magic == "dex\n") "dex/$ver" else "invalid-magic"
+    }
+
+    private fun describeElf(bytes: ByteArray): String {
+        if (bytes.size < 20 ||
+            bytes[0] != 0x7F.toByte() ||
+            bytes[1] != 'E'.code.toByte() ||
+            bytes[2] != 'L'.code.toByte() ||
+            bytes[3] != 'F'.code.toByte()
+        ) {
+            return "invalid-elf"
+        }
+        val elfClass = when (bytes[4].toInt() and 0xFF) {
+            1 -> "ELF32"
+            2 -> "ELF64"
+            else -> "ELF?"
+        }
+        val eMachine = (bytes[18].toInt() and 0xFF) or ((bytes[19].toInt() and 0xFF) shl 8)
+        val arch = when (eMachine) {
+            183 -> "arm64-v8a"
+            40 -> "armeabi-v7a"
+            62 -> "x86_64"
+            3 -> "x86"
+            else -> "em=$eMachine"
+        }
+        return "$elfClass/$arch(e_machine=$eMachine)"
+    }
+
+    fun inspectEmbeddedPayload(): List<EmbeddedPayloadFile> {
+        val out = mutableListOf<EmbeddedPayloadFile>()
+        val dexBytes = readResource(DEX_RESOURCE)
+        out += EmbeddedPayloadFile(
+            path = "classes.dex",
+            sizeBytes = dexBytes.size.toLong(),
+            sha256 = sha256Hex(dexBytes),
+            kind = "dex",
+            detail = describeDex(dexBytes)
+        )
+        for (rel in NATIVE_LIB_RELATIVE_PATHS) {
+            val soBytes = readResource("kaorios-payload/$rel")
+            out += EmbeddedPayloadFile(
+                path = rel,
+                sizeBytes = soBytes.size.toLong(),
+                sha256 = sha256Hex(soBytes),
+                kind = "elf",
+                detail = describeElf(soBytes)
+            )
+        }
+        return out
+    }
 
     fun readResource(path: String): ByteArray {
         val loader = CliAssets::class.java.classLoader
@@ -142,13 +241,34 @@ object CliAssets {
         }
     }
 
+    private fun validateToolboxApk(apkFile: File) {
+        require(apkFile.isFile && apkFile.length() > 0L) {
+            "Toolbox APK not found or empty: ${apkFile.absolutePath}"
+        }
+        try {
+            ZipFile(apkFile).use { zf ->
+                require(zf.getEntry("AndroidManifest.xml") != null) {
+                    "Toolbox APK missing AndroidManifest.xml: ${apkFile.name}"
+                }
+            }
+        } catch (e: IllegalArgumentException) {
+            throw e
+        } catch (t: Throwable) {
+            throw IllegalArgumentException("Toolbox APK is not a valid ZIP/APK (${apkFile.name}): ${t.message}", t)
+        }
+    }
+
     fun writeModuleZip(
         outZip: File,
         newJars: List<File>,
         tag: String,
         readTemplateAsset: (String) -> ByteArray = { name -> readResource("module-template/$name") },
-        readNativeLibAsset: (String) -> ByteArray = { rel -> readResource("kaorios-payload/$rel") }
+        readNativeLibAsset: (String) -> ByteArray = { rel -> readResource("kaorios-payload/$rel") },
+        toolboxApkFile: File? = null
     ) {
+        if (toolboxApkFile != null) {
+            validateToolboxApk(toolboxApkFile)
+        }
         val now = System.currentTimeMillis()
         val parent = outZip.parentFile?.let(FileIo::ensureDir) ?: File(".").canonicalFile
         val tmpZip = File.createTempFile("${outZip.name}.", ".tmp", parent)
@@ -172,6 +292,9 @@ object CliAssets {
                         ZipStored.putStoredBytes(zout, "module.prop", buildModulePropBytes(tag), now, offsetOut = counting)
                         for (jar in newJars) {
                             ZipStored.putStoredFile(zout, "system/framework/${jar.name}", jar, offsetOut = counting)
+                        }
+                        if (toolboxApkFile != null) {
+                            ZipStored.putStoredFile(zout, TOOLBOX_APK_MODULE_ENTRY, toolboxApkFile, offsetOut = counting)
                         }
                         zout.finish()
                         zout.flush()

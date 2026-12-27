@@ -348,4 +348,17 @@
     <string name="cd_copy_log">Copy log</string>
     <string name="error_patch_failed_title">Patch failed</string>
     <string name="error_build_failed_title">Build failed</string>
+
+    <!-- ================= MIUIX / HyperOS Redesign ================= -->
+    <string name="mode_hero_subtitle">Offline framework &amp; services patcher</string>
+    <string name="mode_payload_badge" translatable="false">DEX + 4 ABI</string>
+    <string name="mode_section_workspaces">Workspaces</string>
+    <string name="mode_section_developer">Developer &amp; MCP</string>
+    <string name="mode_footer_hint">Bundles classes.dex + 4-ABI libkaoripif.so offline</string>
+    <string name="picker_section_inputs">Input JARs</string>
+    <string name="picker_section_options">Patch options</string>
+    <string name="picker_section_payload">Backend payload</string>
+    <string name="log_lines_fmt">%1$d lines</string>
+    <string name="log_empty_hint">Extraction, patching, and build logs appear here.</string>
+    <string name="settings_section_payload">Backend payload</string>
 </resources>

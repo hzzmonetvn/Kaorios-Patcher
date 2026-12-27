@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       upload_telegram:
-        description: 'Upload signed release APK to Telegram'
+        description: 'Upload signed release APK, CLI binaries, and fat JAR to Telegram'
         type: boolean
         default: true
 
@@ -26,8 +26,21 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
           cache: gradle
+
+      - name: Install Android SDK 37.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$sdk_root"
+          sdkmanager="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null || true
+          "$sdkmanager" "platforms;android-37.2" "build-tools;37.0.0"
+          test -f "$sdk_root/platforms/android-37.2/android.jar"
+          test -d "$sdk_root/build-tools/37.0.0"
 
       - name: Run unit tests and build signed release APK
         shell: bash
@@ -91,6 +104,7 @@ jobs:
           short_sha="$(git rev-parse --short=7 HEAD)"
           commit_msg="$(git log -1 --pretty=%B | sed '/^[[:space:]]*$/d' | tr '\r' ' ')"
           caption="${short_sha}: ${commit_msg}"
+          caption="${caption:0:900}"
           base_ver="$(sed -n 's/.*"\([0-9][0-9.]*\)-offline".*/\1/p' app/build.gradle.kts | head -n 1)"
           base_ver="${base_ver:-2.0.6.4}"
           python3 scripts/upload_telegram.py \
@@ -129,11 +143,12 @@ jobs:
             -o dist/kaorios-patcher-linux-x86_64
           chmod +x dist/kaorios-patcher-linux-x86_64
           ./dist/kaorios-patcher-linux-x86_64 version
+          ./dist/kaorios-patcher-linux-x86_64 inspect --payload --json
           ./dist/kaorios-patcher-linux-x86_64 extract-payload --out "$RUNNER_TEMP/cli-payload-check"
           test -s "$RUNNER_TEMP/cli-payload-check/classes.dex"
           test -s "$RUNNER_TEMP/cli-payload-check/kaoripif/x86_64/libkaoripif.so"
           python3 -c 'import zipfile, os; z=zipfile.ZipFile(os.environ["RUNNER_TEMP"]+"/fw-smoke.jar","w"); z.write(os.environ["RUNNER_TEMP"]+"/cli-payload-check/classes.dex","classes.dex"); z.close()'
-          ./dist/kaorios-patcher-linux-x86_64 verify --framework "$RUNNER_TEMP/fw-smoke.jar"
+          ./dist/kaorios-patcher-linux-x86_64 verify --framework "$RUNNER_TEMP/fw-smoke.jar" --json
           ls -lh dist/
 
       - name: Upload Linux CLI binary and fat JAR
@@ -144,6 +159,34 @@ jobs:
             dist/kaorios-patcher-linux-x86_64
             dist/kaorios-patcher-all.jar
           if-no-files-found: error
+
+      - name: Upload Linux CLI and fat JAR to Telegram
+        if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.upload_telegram != false) }}
+        shell: bash
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_THREAD_ID: ${{ secrets.TELEGRAM_THREAD_ID }}
+        run: |
+          set -euo pipefail
+          short_sha="$(git rev-parse --short=7 HEAD)"
+          commit_msg="$(git log -1 --pretty=%B | sed '/^[[:space:]]*$/d' | tr '\r' ' ')"
+          caption="${short_sha}: ${commit_msg}"
+          caption="${caption:0:900}"
+          base_ver="$(sed -n 's/.*"\([0-9][0-9.]*\)-offline".*/\1/p' app/build.gradle.kts | head -n 1)"
+          base_ver="${base_ver:-2.0.6.4}"
+          for pair in \
+            "dist/kaorios-patcher-linux-x86_64:kaorios-patcher-${base_ver}-g${short_sha}-linux-x86_64" \
+            "dist/kaorios-patcher-all.jar:kaorios-patcher-${base_ver}-g${short_sha}-all.jar"; do
+            fpath="${pair%%:*}"
+            fname="${pair#*:}"
+            fsize="$(stat -c%s "$fpath")"
+            if [ "$fsize" -le 52428800 ]; then
+              python3 scripts/upload_telegram.py --file "$fpath" --filename "$fname" --caption "$caption"
+            else
+              echo "::warning::Skipping Telegram upload for ${fname} (${fsize} B > 50 MiB limit)"
+            fi
+          done
 
   build-cli-windows:
     runs-on: windows-latest
@@ -180,6 +223,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "native-image failed: $LASTEXITCODE" }
           .\dist\kaorios-patcher-windows-x86_64.exe version
           if ($LASTEXITCODE -ne 0) { throw "version smoke check failed: $LASTEXITCODE" }
+          .\dist\kaorios-patcher-windows-x86_64.exe inspect --payload --json
+          if ($LASTEXITCODE -ne 0) { throw "inspect smoke check failed: $LASTEXITCODE" }
           $payloadCheck = Join-Path $env:RUNNER_TEMP "cli-payload-check"
           .\dist\kaorios-patcher-windows-x86_64.exe extract-payload --out $payloadCheck
           if ($LASTEXITCODE -ne 0) { throw "extract-payload smoke check failed: $LASTEXITCODE" }
@@ -191,7 +236,7 @@ jobs:
           $z = [System.IO.Compression.ZipFile]::Open($fwSmoke, [System.IO.Compression.ZipArchiveMode]::Create)
           [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z, "$payloadCheck\classes.dex", "classes.dex", [System.IO.Compression.CompressionLevel]::NoCompression) | Out-Null
           $z.Dispose()
-          .\dist\kaorios-patcher-windows-x86_64.exe verify --framework $fwSmoke
+          .\dist\kaorios-patcher-windows-x86_64.exe verify --framework $fwSmoke --json
           if ($LASTEXITCODE -ne 0) { throw "verify smoke check failed: $LASTEXITCODE" }
           Get-Item dist\kaorios-patcher-windows-x86_64.exe | Select-Object Name,Length
 
@@ -201,3 +246,29 @@ jobs:
           name: kaorios-patcher-cli-windows
           path: dist/kaorios-patcher-windows-x86_64.exe
           if-no-files-found: error
+
+      - name: Upload Windows CLI binary to Telegram
+        if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.upload_telegram != false) }}
+        shell: pwsh
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_THREAD_ID: ${{ secrets.TELEGRAM_THREAD_ID }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $shortSha = (git rev-parse --short=7 HEAD).Trim()
+          $commitMsg = ((git log -1 --pretty=%B) | Where-Object { $_.Trim() -ne '' }) -join ' '
+          $caption = "${shortSha}: ${commitMsg}"
+          $caption = $caption.Substring(0, [Math]::Min($caption.Length, 900))
+          $gradleText = Get-Content app/build.gradle.kts -Raw
+          $m = [regex]::Match($gradleText, '"([0-9][0-9.]*)-offline"')
+          $baseVer = if ($m.Success) { $m.Groups[1].Value } else { '2.0.6.4' }
+          $fpath = 'dist\kaorios-patcher-windows-x86_64.exe'
+          $fname = "kaorios-patcher-${baseVer}-g${shortSha}-windows-x86_64.exe"
+          $fsize = (Get-Item $fpath).Length
+          if ($fsize -le 52428800) {
+            python scripts/upload_telegram.py --file $fpath --filename $fname --caption $caption
+            if ($LASTEXITCODE -ne 0) { throw "Telegram upload failed: $LASTEXITCODE" }
+          } else {
+            Write-Output "::warning::Skipping Telegram upload for $fname ($fsize B > 50 MiB limit)"
+          }

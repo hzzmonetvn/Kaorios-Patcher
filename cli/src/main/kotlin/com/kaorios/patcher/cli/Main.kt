@@ -10,9 +10,13 @@ private fun printUsage() {
         kaorios-patcher CLI (payload ${PayloadMeta.OFFLINE_TAG}, fw ${PayloadMeta.OFFLINE_FRAMEWORK_COMMIT})
 
         Usage:
-          kaorios-patcher version
+          kaorios-patcher version [--json]
+          kaorios-patcher inspect --payload [--json]
+          kaorios-patcher inspect --backend <zip> [--json]
+          kaorios-patcher inspect --framework <jar> [--services <jar>] [--json]
           kaorios-patcher patch --framework <jar> --services <jar> --android <12..17|sdk> --out <dir> [options]
             --module                Also pack flashable Magisk/KSU/APatch module ZIP (4-ABI libkaoripif.so)
+            --toolbox-apk <apk>     Bundle KaoriosToolbox APK into system/priv-app/KaoriosToolbox/ (with --module)
             --backend <zip>         Override bundled classes.dex and/or libkaoripif.so from a backend ZIP
             --tag <ver>             Override module version tag (default: ${PayloadMeta.OFFLINE_TAG})
             --no-hide-dev           Skip HideDevOptions hooks
@@ -27,7 +31,7 @@ private fun printUsage() {
           kaorios-patcher fakegapps --services <jar> [--out <jar>] [--api <N>] [--verify-only]
           kaorios-patcher fakegapps --smali <ComputerEngine.smali> [--verify-only]
             (Standalone CLI only — never invoked by `patch`.)
-          kaorios-patcher verify --framework <jar> [--services <jar>]
+          kaorios-patcher verify --framework <jar> [--services <jar>] [--json]
           kaorios-patcher strip-invoke-custom --android 15 --smali <file|dir>
             (Strictly Android 15 / SDK 35 only.)
           kaorios-patcher extract-payload --out <dir>
@@ -51,7 +55,7 @@ private fun parseFlags(args: List<String>): Pair<Map<String, String>, Set<String
             when (key) {
                 "module", "no-hide-dev", "no-hide-app", "no-spoof-installer",
                 "disable-secure-flag", "remove-hooks", "redivision",
-                "keep-work", "verbose", "verify-only", "help" -> {
+                "keep-work", "verbose", "verify-only", "json", "payload", "help" -> {
                     flags += key
                     i++
                 }
@@ -74,6 +78,7 @@ fun main(rawArgs: Array<String>) {
     val cmd = rawArgs[0]
     try {
         val (kv, flags) = parseFlags(rawArgs.drop(1))
+        val json = "json" in flags
         if ("verbose" in flags) LogSink.verbose = true
         if ("help" in flags) {
             printUsage()
@@ -81,7 +86,30 @@ fun main(rawArgs: Array<String>) {
         }
         when (cmd) {
             "version" -> {
-                println("kaorios-patcher ${PayloadMeta.OFFLINE_TAG} (fw=${PayloadMeta.OFFLINE_FRAMEWORK_COMMIT})")
+                if (json) {
+                    println(CliRunner.formatVersionJson())
+                } else {
+                    println("kaorios-patcher ${PayloadMeta.OFFLINE_TAG} (fw=${PayloadMeta.OFFLINE_FRAMEWORK_COMMIT})")
+                }
+            }
+            "inspect" -> {
+                val backend = kv["backend"]?.let(::File)
+                val framework = kv["framework"]?.let(::File)
+                val services = kv["services"]?.let(::File)
+                val isPayload = "payload" in flags
+                val selectedCount = listOf(isPayload, backend != null, framework != null).count { it }
+                require(selectedCount == 1) {
+                    "Specify exactly one of --payload, --backend <zip>, or --framework <jar> [--services <jar>]"
+                }
+                require(services == null || framework != null) {
+                    "--services requires --framework"
+                }
+                val output = when {
+                    isPayload -> CliRunner.inspectPayload(json)
+                    backend != null -> CliRunner.inspectBackend(backend, json)
+                    else -> CliRunner.inspectFramework(framework!!, services, json)
+                }
+                println(output)
             }
             "extract-payload" -> {
                 val outDir = File(kv["out"] ?: error("--out is required"))
@@ -91,9 +119,9 @@ fun main(rawArgs: Array<String>) {
             "verify" -> {
                 val fw = File(kv["framework"] ?: error("--framework is required"))
                 val sv = kv["services"]?.let(::File)
-                val ok = CliRunner.runVerify(fw, sv)
+                val (ok, output) = CliRunner.runVerify(fw, sv, json = json)
+                println(output)
                 if (!ok) exitProcess(1)
-                println("VERIFY PASS")
             }
             "strip-invoke-custom" -> {
                 val androidVer = kv["android"]?.toIntOrNull()
@@ -131,13 +159,19 @@ fun main(rawArgs: Array<String>) {
                 }
             }
             "patch" -> {
+                val toolboxApk = kv["toolbox-apk"]?.let(::File)
+                val buildModule = "module" in flags
+                require(toolboxApk == null || buildModule) {
+                    "--toolbox-apk requires --module"
+                }
                 val opts = PatchOptions(
                     frameworkJar = File(kv["framework"] ?: error("--framework is required")),
                     servicesJar = File(kv["services"] ?: error("--services is required")),
                     androidVersionOrSdk = kv["android"]?.toIntOrNull()
                         ?: error("--android <12..17|sdk> is required"),
                     outDir = File(kv["out"] ?: error("--out is required")),
-                    buildModule = "module" in flags,
+                    buildModule = buildModule,
+                    toolboxApk = toolboxApk,
                     backendZip = kv["backend"]?.let(::File),
                     moduleTag = kv["tag"],
                     hideDev = "no-hide-dev" !in flags,
