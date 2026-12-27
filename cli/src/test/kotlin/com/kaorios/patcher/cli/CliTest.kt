@@ -395,4 +395,55 @@ class CliTest {
         assertTrue(bJson.get("hasDex").asBoolean)
         assertEquals("58e091f", bJson.get("commit").asString)
     }
+
+    @Test
+    fun baksmaliPreservesCaseCollidingClassesAcrossRoundTrip() {
+        val seedDir = tmp.newFolder("case-seed")
+        val upper = "Landroid/media/AudioAttributes;"
+        val lower = "Landroid/media/Audioattributes;"
+        File(seedDir, "upper.smali").writeText(
+            """
+            .class public final $upper
+            .super Ljava/lang/Object;
+            .method public constructor <init>()V
+                .locals 0
+                invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+                return-void
+            .end method
+            """.trimIndent() + "\n",
+            Charsets.UTF_8
+        )
+        File(seedDir, "lower.smali").writeText(
+            """
+            .class public final $lower
+            .super Ljava/lang/Object;
+            .method public constructor <init>()V
+                .locals 0
+                invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+                return-void
+            .end method
+            """.trimIndent() + "\n",
+            Charsets.UTF_8
+        )
+
+        val initialDex = File(tmp.root, "case-initial.dex")
+        Smali.assembleToFile(seedDir, DexIo.DEFAULT_DEX_VERSION, initialDex)
+
+        val decompDir = tmp.newFolder("case-decomp")
+        val count = runBlocking { Baksmali.decompile(DexIo.load(initialDex), decompDir) }
+        assertEquals(2, count)
+
+        val upperFile = File(decompDir, "android/media/AudioAttributes.smali")
+        assertTrue("Canonical uppercase class must keep its normal filename", upperFile.isFile)
+        assertTrue(upperFile.readText(Charsets.UTF_8).contains(upper))
+
+        val fallbackFile = File(decompDir, "android/media/${Baksmali.safeFallbackFileName(lower)}")
+        assertTrue("Colliding lowercase class must be routed to hashed fallback", fallbackFile.isFile)
+        assertTrue(fallbackFile.readText(Charsets.UTF_8).contains(lower))
+
+        val rebuiltDex = File(tmp.root, "case-rebuilt.dex")
+        Smali.assembleToFile(decompDir, DexIo.DEFAULT_DEX_VERSION, rebuiltDex)
+        val types = DexIo.load(rebuiltDex).dex.classes.map { it.type }.toSet()
+        assertEquals(setOf(upper, lower), types)
+    }
 }

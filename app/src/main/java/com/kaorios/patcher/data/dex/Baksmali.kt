@@ -21,6 +21,8 @@ import java.io.OutputStreamWriter
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -59,21 +61,52 @@ object Baksmali {
             maxMemMb <= 512L -> minOf(cpuWorkers, 2)
             else -> minOf(cpuWorkers, 3)
         }
-        val iterator = classSet.iterator()
+        // Sort deterministically (ASCII order so e.g. AudioAttributes precedes Audioattributes)
+        // and reserve case-insensitive paths up front so Windows/macOS filesystems never overwrite a class silently.
+        val sortedClasses = classSet.sortedBy { it.type }
+        val claimedLowerPaths = HashSet<String>(total * 2)
+        val assignments = ArrayList<Pair<ClassDef, Boolean>>(total)
+        var collisionCount = 0
+        for (classDef in sortedClasses) {
+            val relLower = relativeSmaliPath(classDef.type).lowercase(Locale.ROOT)
+            if (claimedLowerPaths.add(relLower)) {
+                assignments.add(classDef to false)
+            } else {
+                collisionCount++
+                val safeName = safeFallbackFileName(classDef.type)
+                val parentRel = relLower.substringBeforeLast('/', "")
+                val fallbackRelLower = if (parentRel.isEmpty()) safeName.lowercase(Locale.ROOT)
+                else "$parentRel/${safeName.lowercase(Locale.ROOT)}"
+                claimedLowerPaths.add(fallbackRelLower)
+                LogSink.w(
+                    "Baksmali",
+                    "Case-insensitive path collision for ${classDef.type}; writing to hashed fallback filename $safeName"
+                )
+                assignments.add(classDef to true)
+            }
+        }
+        if (collisionCount > 0) {
+            LogSink.i("Baksmali", "Routed $collisionCount case-colliding class(es) to hashed fallback filenames")
+        }
+
+        val iterator = assignments.iterator()
         val iterLock = Any()
         val done = AtomicInteger(0)
-        // Một class không dump được mà vẫn build tiếp sẽ làm dex thiếu class trong im lặng.
+        // Một class không dump được hoặc bị ghi đè mà vẫn build tiếp sẽ làm dex thiếu class trong im lặng.
         val failures = ConcurrentLinkedQueue<String>()
+        val writtenPaths = ConcurrentHashMap.newKeySet<String>()
 
         val reportStep = (total / 100).coerceAtLeast(25)
         val jobs = (0 until workers).map {
             async(Dispatchers.IO) {
                 while (true) {
-                    val classDef = synchronized(iterLock) {
+                    val item = synchronized(iterLock) {
                         if (iterator.hasNext()) iterator.next() else null
                     } ?: break
+                    val (classDef, forceFallback) = item
                     try {
-                        writeClass(classDef, outRoot, rootPath, options)
+                        val written = writeClass(classDef, outRoot, rootPath, options, forceFallback)
+                        writtenPaths.add(written.canonicalFile.toPath().normalize().toString().lowercase(Locale.ROOT))
                     } catch (ce: CancellationException) {
                         throw ce
                     } catch (e: Exception) {
@@ -89,10 +122,13 @@ object Baksmali {
         check(failures.isEmpty()) {
             "Baksmali failed on ${failures.size} class(es): ${failures.take(5).joinToString()}"
         }
+        check(writtenPaths.size == total) {
+            "Baksmali output collision/loss detected: wrote ${writtenPaths.size} unique file(s) for $total class(es)"
+        }
         total
     }
 
-    internal fun resolveClassOutputFile(rawType: String, outRoot: File, rootPath: Path): File {
+    internal fun relativeSmaliPath(rawType: String): String {
         val internalName = if (rawType.startsWith("L") && rawType.endsWith(";")) {
             rawType.substring(1, rawType.length - 1)
         } else rawType
@@ -108,7 +144,12 @@ object Baksmali {
         require(segments.none { it.isEmpty() || it == "." || it == ".." }) {
             "Unsafe Dalvik class descriptor: $rawType"
         }
-        val outFile = File(outRoot, "$internalName.smali")
+        return "$internalName.smali"
+    }
+
+    internal fun resolveClassOutputFile(rawType: String, outRoot: File, rootPath: Path): File {
+        val rel = relativeSmaliPath(rawType)
+        val outFile = File(outRoot, rel)
         val normalized = outFile.canonicalFile.toPath().normalize()
         require(normalized.startsWith(rootPath) && normalized != rootPath) {
             "Refusing to write smali outside output root: $rawType"
@@ -155,6 +196,7 @@ object Baksmali {
         rawType: String,
         outRoot: File,
         rootPath: Path,
+        forceFallback: Boolean = false,
         openFile: (File) -> OutputStream = { FileOutputStream(it) }
     ): Pair<File, OutputStream> {
         val outFile = resolveClassOutputFile(rawType, outRoot, rootPath)
@@ -166,24 +208,29 @@ object Baksmali {
             }
         }
 
-        // Luôn tạo thư mục đích trước khi mở file; retry 1 lần khi gặp race song song.
-        val firstErr = try {
-            parent?.let { FileIo.ensureDir(it) }
-            return outFile to openFile(outFile)
-        } catch (e: IOException) {
-            e
-        }
+        val firstErr: IOException? = if (forceFallback) {
+            null
+        } else {
+            // Luôn tạo thư mục đích trước khi mở file; retry 1 lần khi gặp race song song.
+            val err1 = try {
+                parent?.let { FileIo.ensureDir(it) }
+                return outFile to openFile(outFile)
+            } catch (e: IOException) {
+                e
+            }
 
-        try {
-            parent?.let { FileIo.ensureDir(it) }
-            return outFile to openFile(outFile)
-        } catch (_: IOException) {
-        }
+            try {
+                parent?.let { FileIo.ensureDir(it) }
+                return outFile to openFile(outFile)
+            } catch (_: IOException) {
+            }
 
-        if (!isPathRejectedError(firstErr)) throw firstErr
+            if (!isPathRejectedError(err1)) throw err1
+            err1
+        }
 
         val safeName = safeFallbackFileName(rawType)
-        // Fallback 1: giữ cùng package dir với tên file hash (tránh filter đường dẫn chứa chuỗi như "xposed").
+        // Fallback 1: giữ cùng package dir với tên file hash (tránh filter đường dẫn hoặc trùng tên hoa/thường).
         if (parent != null && runCatching { FileIo.ensureDir(parent) }.isSuccess && parent.isDirectory) {
             val safeInParent = File(parent, safeName)
             val safeParentCanonical = safeInParent.canonicalFile.toPath().normalize()
@@ -195,10 +242,12 @@ object Baksmali {
             }
             try {
                 val stream = openFile(safeInParent)
-                LogSink.w(
-                    "Baksmali",
-                    "Path rejected (${outFile.name}: ${firstErr.message}); writing $rawType to ${safeInParent.relativeTo(outRoot).invariantSeparatorsPath}"
-                )
+                if (firstErr != null) {
+                    LogSink.w(
+                        "Baksmali",
+                        "Path rejected (${outFile.name}: ${firstErr.message}); writing $rawType to ${safeInParent.relativeTo(outRoot).invariantSeparatorsPath}"
+                    )
+                }
                 return safeInParent to stream
             } catch (_: IOException) {
             }
@@ -215,10 +264,12 @@ object Baksmali {
             "Refusing to write smali through symbolic link: $rawType"
         }
         val stream = openFile(safeInRoot)
-        LogSink.w(
-            "Baksmali",
-            "Parent path rejected (${outFile.relativeTo(outRoot).invariantSeparatorsPath}: ${firstErr.message}); writing $rawType to _escaped/$safeName"
-        )
+        if (firstErr != null) {
+            LogSink.w(
+                "Baksmali",
+                "Parent path rejected (${outFile.relativeTo(outRoot).invariantSeparatorsPath}: ${firstErr.message}); writing $rawType to _escaped/$safeName"
+            )
+        }
         return safeInRoot to stream
     }
 
@@ -226,9 +277,10 @@ object Baksmali {
         classDef: ClassDef,
         outRoot: File,
         rootPath: Path,
-        options: BaksmaliOptions
-    ) {
-        val (writtenFile, stream) = openSmaliOutputStream(classDef.type, outRoot, rootPath)
+        options: BaksmaliOptions,
+        forceFallback: Boolean = false
+    ): File {
+        val (writtenFile, stream) = openSmaliOutputStream(classDef.type, outRoot, rootPath, forceFallback = forceFallback)
         try {
             // Stream thẳng xuống file qua BufferedWriter — không dựng string 500KB-5MB tạm trong RAM.
             BufferedWriter(OutputStreamWriter(stream, Charsets.UTF_8), 64 * 1024).use { bw ->
@@ -236,6 +288,7 @@ object Baksmali {
                     ClassDefinition(options, classDef).writeTo(baks)
                 }
             }
+            return writtenFile
         } catch (t: Throwable) {
             runCatching { Files.deleteIfExists(writtenFile.toPath()) }
             throw t
