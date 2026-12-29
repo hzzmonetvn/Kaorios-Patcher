@@ -1,5 +1,9 @@
 # Decisions
 
+## 2026-12-29
+
+- Updated bundled `classes.dex` payload to `beta` commit `6d974b6` (`v2.0.6.4-g6d974b6`, `279,468` B, SHA-256 `51bde1698a684a84c4739d2f02e4593c7b7987c9fdd50da817e43e0e8d281bd1`, DEX `039`, `90` classes), replacing internal `bcpkix` imports (`com.android.internal.org.bouncycastle.{cert,operator}.*`, absent on Android 12/13 `framework.jar`) with pure `bcprov` ASN.1 and eliminating the synthetic `android.security.KeyStoreException` stub. Updated `KaoriosPayloadAssets` constants and `CliTest` assertions accordingly (4-ABI `libkaoripif.so` unchanged from `58e091f`).
+
 ## 2026-12-27
 
 - Fixed a case-insensitive filesystem collision bug in `Baksmali.decompile` exposed by HyperOS 4.0.2.0 / Android 17 stock `framework.jar` (`nuwa`), which ships 4 case-colliding class pairs (`MultiUserManagedUserProvisioningParams` & `$Builder` vs `Multiuser*` in `classes.dex`, `android/media/AudioAttributes` vs `Audioattributes` in `classes3.dex`, and `ProcessStats` vs `Processstats` in `classes5.dex`). On Windows NTFS, `Audioattributes.smali` silently overwrote `AudioAttributes.smali`, causing `zygote64` to abort with `Unable to find class android/media/AudioAttributes` (caught safely by `YetAnotherBootloopProtector`). `Baksmali.decompile` now sorts class descriptors in ASCII order, reserves lowercase relative paths up front, routes colliding classes to `safeFallbackFileName(rawType)` (`_cls_<hex>.smali`), tracks unique written paths, and fails closed if `writtenPaths.size != total`. Added `CliTest.baksmaliPreservesCaseCollidingClassesAcrossRoundTrip`. Verified `:cli:test :cli:jarAll` green, `missing=0` class defs across all 12 DEXes of `nuwa` `framework.jar`/`services.jar`, clean boot, Key Attestation, Play Integrity 3/3 Strong (`libkaoripif.so` loaded in both `com.google.android.gms.unstable` and `com.android.vending`), `com.mbmobile`, and `com.vnid`.

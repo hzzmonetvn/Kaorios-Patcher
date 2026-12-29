@@ -317,9 +317,9 @@ class CliTest {
     }
 
     @Test
-    fun payloadMetaMatches58e091fAndPassesTreeVerifier() {
-        assertEquals("v2.0.6.4-g58e091f", PayloadMeta.OFFLINE_TAG)
-        assertEquals("58e091f", PayloadMeta.OFFLINE_FRAMEWORK_COMMIT)
+    fun payloadMetaMatches6d974b6AndPassesTreeVerifier() {
+        assertEquals("v2.0.6.4-g6d974b6", PayloadMeta.OFFLINE_TAG)
+        assertEquals("6d974b6", PayloadMeta.OFFLINE_FRAMEWORK_COMMIT)
         val extracted = tmp.newFolder("payload-verify")
         CliAssets.extractAllPayload(extracted)
         val dex = File(extracted, "classes.dex")
@@ -358,8 +358,8 @@ class CliTest {
     @Test
     fun inspectAndJsonOutputsAreValid() {
         val vJson = JsonParser.parseString(CliRunner.formatVersionJson()).asJsonObject
-        assertEquals("v2.0.6.4-g58e091f", vJson.get("payloadTag").asString)
-        assertEquals("58e091f", vJson.get("frameworkCommit").asString)
+        assertEquals("v2.0.6.4-g6d974b6", vJson.get("payloadTag").asString)
+        assertEquals("6d974b6", vJson.get("frameworkCommit").asString)
 
         val pJson = JsonParser.parseString(CliRunner.inspectPayload(json = true)).asJsonObject
         assertEquals("payload", pJson.get("kind").asString)
@@ -387,13 +387,13 @@ class CliTest {
             zos.write(File(dexOut, "classes.dex").readBytes())
             zos.closeEntry()
             zos.putNextEntry(ZipEntry("backend.properties"))
-            zos.write("version=2.0.6.4-g58e091f\ncommit=58e091f\n".toByteArray(Charsets.UTF_8))
+            zos.write("version=2.0.6.4-g6d974b6\ncommit=6d974b6\n".toByteArray(Charsets.UTF_8))
             zos.closeEntry()
         }
         val bJson = JsonParser.parseString(CliRunner.inspectBackend(backendZip, json = true)).asJsonObject
         assertEquals("backend", bJson.get("kind").asString)
         assertTrue(bJson.get("hasDex").asBoolean)
-        assertEquals("58e091f", bJson.get("commit").asString)
+        assertEquals("6d974b6", bJson.get("commit").asString)
     }
 
     @Test
