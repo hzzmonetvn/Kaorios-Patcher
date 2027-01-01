@@ -32,6 +32,8 @@ object CliAssets {
         "post-fs-data.sh",
         "service.sh",
         "action.sh",
+        "boothash.sh",
+        "boothash.dex",
         "sepolicy.rule",
         "system.prop",
         "system/etc/permissions/com.kousei.kaorios.xml"

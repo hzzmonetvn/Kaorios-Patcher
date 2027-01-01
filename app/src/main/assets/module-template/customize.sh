@@ -118,6 +118,26 @@ if [ -f "$LIBKAORI_64" ] || [ -f "$LIBKAORI_32" ]; then
   ui_print "✅ Native PIF libraries installed."
 fi
 
+for SCRIPT_FILE in "$MODPATH/boothash.sh" "$MODPATH/service.sh" "$MODPATH/post-fs-data.sh" "$MODPATH/action.sh"; do
+  if [ -f "$SCRIPT_FILE" ]; then
+    set_perm "$SCRIPT_FILE" 0 0 0755 2>/dev/null || chmod 0755 "$SCRIPT_FILE" 2>/dev/null || true
+  fi
+done
+if [ -f "$MODPATH/boothash.dex" ]; then
+  set_perm "$MODPATH/boothash.dex" 0 0 0644 2>/dev/null || chmod 0644 "$MODPATH/boothash.dex" 2>/dev/null || true
+fi
+
+if [ -f "$MODPATH/boothash.sh" ]; then
+  ui_print " "
+  ui_print "── Verified Boot Hash ──"
+  BOOTHASH_OUT=$(sh "$MODPATH/boothash.sh" --capture 2>&1 || true)
+  if [ -n "$BOOTHASH_OUT" ]; then
+    printf '%s\n' "$BOOTHASH_OUT" | while IFS= read -r bh_line; do
+      [ -n "$bh_line" ] && ui_print "$bh_line"
+    done
+  fi
+fi
+
 # Note: do NOT source service.sh during installation; service.sh waits for
 # sys.boot_completed=1 and is executed automatically at boot by Magisk/KernelSU.
 

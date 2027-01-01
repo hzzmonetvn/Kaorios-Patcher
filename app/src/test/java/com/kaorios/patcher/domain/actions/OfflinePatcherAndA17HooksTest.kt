@@ -1032,7 +1032,44 @@ class OfflinePatcherAndA17HooksTest {
         assertFalse(sysPropText.contains("persist.sys.kaorios"))
         val svcBytes = File(tmplRoot, "service.sh").readBytes()
         assertEquals("service.sh must use LF-only (0 CR bytes)", 0, svcBytes.count { it == '\r'.code.toByte() })
-        assertFalse(svcBytes.toString(Charsets.UTF_8).contains("ro.crypto.state"))
+        val svcText = svcBytes.toString(Charsets.UTF_8)
+        assertFalse(svcText.contains("ro.crypto.state"))
+        assertTrue(svcText.contains("boothash.sh"))
+        assertTrue(svcText.contains("--apply"))
+        assertTrue(svcText.contains("ro.boot.vbmeta.digest"))
+
+        assertTrue(text.contains("boothash.sh"))
+        assertTrue(text.contains("--capture"))
+
+        val bhBytes = File(tmplRoot, "boothash.sh").readBytes()
+        assertEquals("boothash.sh must use LF-only (0 CR bytes)", 0, bhBytes.count { it == '\r'.code.toByte() })
+        val bhText = bhBytes.toString(Charsets.UTF_8)
+        assertTrue(bhText.contains("BootHashExtractor"))
+        assertTrue(bhText.contains("--capture"))
+        assertTrue(bhText.contains("--apply"))
+        assertTrue(bhText.contains("ro.boot.vbmeta.digest"))
+        assertTrue(bhText.contains("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"))
+
+        val bhDexBytes = File(tmplRoot, "boothash.dex").readBytes()
+        assertTrue("boothash.dex must have DEX magic", bhDexBytes.copyOfRange(0, 4).contentEquals("dex\n".toByteArray(Charsets.US_ASCII)))
+        val bhDexAscii = bhDexBytes.toString(Charsets.ISO_8859_1)
+        assertTrue(bhDexAscii.contains("BootHashExtractor"))
+        assertTrue(bhDexAscii.contains("trickystore_attestation_key"))
+
+        val testOut = tmp.newFolder("module-boothash-pack")
+        val fakeJar = File(testOut, "framework.jar").apply { writeBytes("jar".toByteArray()) }
+        val modZip = File(testOut, "mod.zip")
+        BuildUseCase.writeModuleZip(
+            outZip = modZip,
+            newJars = listOf(fakeJar),
+            tag = KaoriosPayloadAssets.OFFLINE_TAG,
+            readTemplateAsset = { name -> File(tmplRoot, name).readBytes() },
+            readNativeLibAsset = { rel -> "so:$rel".toByteArray() }
+        )
+        ZipFile(modZip).use { zf ->
+            assertTrue("module zip missing boothash.sh", zf.getEntry("boothash.sh") != null)
+            assertTrue("module zip missing boothash.dex", zf.getEntry("boothash.dex") != null)
+        }
     }
 
     @Test

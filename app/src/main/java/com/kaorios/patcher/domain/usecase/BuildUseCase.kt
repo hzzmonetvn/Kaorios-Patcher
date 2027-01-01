@@ -100,6 +100,8 @@ class BuildUseCase(private val ctx: Context) {
             "post-fs-data.sh",
             "service.sh",
             "action.sh",
+            "boothash.sh",
+            "boothash.dex",
             "sepolicy.rule",
             "system.prop",
             PERMISSIONS_XML_ENTRY

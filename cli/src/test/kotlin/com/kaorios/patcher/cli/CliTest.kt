@@ -54,6 +54,12 @@ class CliTest {
         val customize = File(out, "module-template/customize.sh").readBytes()
         assertEquals(0, customize.count { it == '\r'.code.toByte() })
         assertTrue(customize.toString(Charsets.UTF_8).contains("kaoripif/x86_64/libkaoripif.so"))
+        val boothashSh = File(out, "module-template/boothash.sh").readBytes()
+        assertEquals(0, boothashSh.count { it == '\r'.code.toByte() })
+        assertTrue(boothashSh.toString(Charsets.UTF_8).contains("BootHashExtractor"))
+        val boothashDex = File(out, "module-template/boothash.dex").readBytes()
+        assertTrue(boothashDex.size > 500)
+        assertEquals("dex\n", String(boothashDex.copyOfRange(0, 4), Charsets.US_ASCII))
     }
 
     @Test
@@ -66,6 +72,8 @@ class CliTest {
         ZipFile(zip).use { zf ->
             assertTrue(zf.getEntry("system/framework/framework.jar") != null)
             assertTrue(zf.getEntry("system/framework/services.jar") != null)
+            assertTrue(zf.getEntry("boothash.sh") != null)
+            assertTrue(zf.getEntry("boothash.dex") != null)
             for (rel in CliAssets.NATIVE_LIB_RELATIVE_PATHS) {
                 assertTrue("Missing $rel", zf.getEntry(rel) != null)
             }

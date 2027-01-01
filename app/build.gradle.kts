@@ -72,6 +72,9 @@ android {
         compose = true
         buildConfig = true
     }
+    sourceSets {
+        getByName("test").java.srcDir("../scripts/boothash")
+    }
     packaging {
         resources {
             excludes += setOf(

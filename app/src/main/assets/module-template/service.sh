@@ -1,5 +1,9 @@
 #!/system/bin/sh
 
+if [ -z "$MODDIR" ]; then
+    MODDIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+fi
+
 until [ "$(getprop sys.boot_completed)" = "1" ]; do
     sleep 1
 done
@@ -65,11 +69,26 @@ for item in $OEM_PROPERTIES; do
 done
 
 echo "Done!"
+
+if [ -f "$MODDIR/boothash.sh" ]; then
+    echo ""
+    echo "=== VERIFIED BOOT HASH ==="
+    sh "$MODDIR/boothash.sh" --apply "$RESETPROP"
+fi
+
 echo ""
 
 echo "=== GETPROP ==="
 for item in $PROPERTIES $OEM_PROPERTIES; do
     key="${item%%=*}"
+    current_val=$(getprop "$key")
+    if [ -z "$current_val" ]; then
+        echo "[-] $key : (empty)"
+    else
+        echo "[+] $key : $current_val"
+    fi
+done
+for key in ro.boot.vbmeta.digest ro.boot.vbmeta.hash_alg ro.boot.vbmeta.size ro.boot.vbmeta.avb_version; do
     current_val=$(getprop "$key")
     if [ -z "$current_val" ]; then
         echo "[-] $key : (empty)"
